@@ -148,12 +148,70 @@ export default function RideWaitingScreen({ route, navigation }) {
     animateIn();
     
     // Check initial connection status
-    const status = realTimeService.getConnectionStatus();
-    setConnectionStatus(status.isConnected ? 'connected' : 'disconnected');
-    
-    // If in mock mode, simulate driver matching
-    if (isMock) {
-      simulateMockDriver();
+    const connection = realTimeService.getConnectionStatus();
+    setConnectionStatus(connection.isConnected ? 'connected' : 'disconnected');
+
+    // Poll the backend for ride status updates.
+    let pollInterval;
+    let acceptedDriver = driver;
+    let hasAcceptedRide = false;
+    if (rideId) {
+      pollInterval = setInterval(async () => {
+        try {
+          const { apiClient } = await import('@src/services/api/client');
+          const response = await apiClient.get(`/rides/${rideId}`);
+          const ride = response.data;
+
+          console.log('📡 Ride status poll:', ride.status);
+
+          if (ride.status === 'accepted' && !hasAcceptedRide) {
+            setStatus('accepted');
+            acceptedDriver = {
+              id: ride.driver_id,
+              name: ride.driver_name || 'Driver Assigned',
+              rating: 4.8,
+              vehicleType: 'car',
+              vehicleModel: 'Toyota Corolla',
+              vehiclePlate: 'LL 1234 A',
+              phone: '0999999999',
+              color: '#34A853',
+            };
+            hasAcceptedRide = true;
+            setDriver(acceptedDriver);
+            setShowDriverInfo(true);
+          }
+
+          if (ride.status === 'in_progress') {
+            setStatus('enroute');
+          }
+
+          if (ride.status === 'completed') {
+            setStatus('arrived');
+            clearInterval(pollInterval);
+            setTimeout(() => {
+              navigation.navigate('ActiveRide', {
+                rideId,
+                driver: acceptedDriver,
+                pickup,
+                destination,
+                pickupCoords,
+                destinationCoords,
+                paymentMethod,
+                rideData,
+                riderInfo,
+                isMock: false,
+              });
+            }, 2000);
+          }
+
+          if (ride.status === 'cancelled' || ride.status === 'cancelled_by_driver') {
+            handleRideCancelled('Driver cancelled the ride');
+            clearInterval(pollInterval);
+          }
+        } catch (error) {
+          console.error('❌ Polling error:', error.message);
+        }
+      }, 3000);
     }
     
     // Listen for connection changes
@@ -189,6 +247,7 @@ export default function RideWaitingScreen({ route, navigation }) {
       cleanupFunctions.forEach(cleanup => cleanup && cleanup());
       clearInterval(timerInterval);
       clearInterval(radiusInterval);
+      if (pollInterval) clearInterval(pollInterval);
       realTimeService.removeConnectionListener();
     };
   }, []);
@@ -376,111 +435,6 @@ export default function RideWaitingScreen({ route, navigation }) {
         setShowSOSModal(false);
       }
     });
-  };
-
-  const simulateMockDriver = () => {
-    // Simulate driver matching after 3 seconds
-    setTimeout(() => {
-      setStatus('matched');
-      setDriver({
-        id: 'mock_driver_1',
-        name: 'John Banda',
-        rating: 4.8,
-        totalRides: 245,
-        vehicleType: rideData?.vehicleType?.includes('bike') ? 'bike' : 'car',
-        vehicleModel: rideData?.vehicleType?.includes('bike') ? 'Honda CG 125' : 'Toyota Corolla',
-        vehiclePlate: 'LL 1234 A',
-        phone: '0999999999',
-        color: rideData?.vehicleType?.includes('bike') ? '#FBBC05' : '#34A853',
-      });
-      setShowDriverInfo(true);
-      
-      // Simulate driver acceptance after 2 seconds
-      setTimeout(() => {
-        setStatus('accepted');
-        
-        // Simulate driver location
-        const driverStartLocation = {
-          latitude: pickupCoords.latitude + 0.01,
-          longitude: pickupCoords.longitude + 0.01,
-        };
-        setDriverLocation(driverStartLocation);
-        setDriverETA('5 min');
-        
-        // Simulate enroute after 3 seconds
-        setTimeout(() => {
-          setStatus('enroute');
-          
-          // Start simulated driver movement
-          simulateDriverMovement(driverStartLocation);
-        }, 3000);
-      }, 2000);
-    }, 3000);
-  };
-
-  const simulateDriverMovement = (startLocation) => {
-    let currentLocation = { ...startLocation };
-    const targetLocation = pickupCoords;
-    const steps = 20;
-    let step = 0;
-    
-    const moveDriver = () => {
-      if (step >= steps || status !== 'enroute') return;
-      
-      step++;
-      const progress = step / steps;
-      
-      // Calculate intermediate position
-      const newLocation = {
-        latitude: startLocation.latitude + (targetLocation.latitude - startLocation.latitude) * progress,
-        longitude: startLocation.longitude + (targetLocation.longitude - startLocation.longitude) * progress,
-      };
-      
-      // Calculate bearing (direction)
-      const y = Math.sin(targetLocation.longitude - startLocation.longitude) * Math.cos(targetLocation.latitude);
-      const x = Math.cos(startLocation.latitude) * Math.sin(targetLocation.latitude) -
-                Math.sin(startLocation.latitude) * Math.cos(targetLocation.latitude) * 
-                Math.cos(targetLocation.longitude - startLocation.longitude);
-      const bearing = Math.atan2(y, x) * (180 / Math.PI);
-      
-      setDriverLocation(newLocation);
-      setDriverBearing(bearing);
-      setDriverETA(`${Math.round((1 - progress) * 5)} min`);
-      
-      // Update driver path
-      setDriverPath(prev => [...prev.slice(-9), newLocation]);
-      
-      // Update map view
-      if (mapRef.current && step % 5 === 0) {
-        mapRef.current.animateToCoordinate(newLocation, 1000);
-      }
-      
-      if (progress < 1) {
-        setTimeout(moveDriver, 1000);
-      } else {
-        // Arrived
-        setStatus('arrived');
-        setDriverETA('Arrived');
-        
-        // Navigate to active ride after delay
-        setTimeout(() => {
-          navigation.navigate('ActiveRide', {
-            rideId,
-            driver: driver,
-            pickup,
-            destination,
-            pickupCoords,
-            destinationCoords,
-            paymentMethod,
-            rideData,
-            riderInfo,
-            isMock: true,
-          });
-        }, 2000);
-      }
-    };
-    
-    moveDriver();
   };
 
   const setupSubscriptions = () => {

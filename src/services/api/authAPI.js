@@ -99,19 +99,34 @@ class AuthAPI {
         otp
       });
       
-      const { token, refreshToken, user, requiresProfileCompletion } = response.data;
-      
+      const responseData = response.data;
+      const token = responseData.access_token || responseData.token;
+      const { refreshToken, user } = responseData;
+      const requiresProfileCompletion =
+        responseData.requires_profile_completion ?? responseData.requiresProfileCompletion;
+
+      if (!token || !user) {
+        console.error('❌ OTP verification returned incomplete login data');
+        return {
+          success: false,
+          message: 'The server returned incomplete login information'
+        };
+      }
+
       // Store tokens and user data
-      await AsyncStorage.multiSet([
+      const storageEntries = [
         ['auth_token', token],
-        ['refresh_token', refreshToken],
         ['user_data', JSON.stringify(user)]
-      ]);
+      ];
+      if (refreshToken) {
+        storageEntries.push(['refresh_token', refreshToken]);
+      }
+      await AsyncStorage.multiSet(storageEntries);
       
       console.log('✅ OTP verified successfully');
       return {
         success: true,
-        data: response.data,
+        data: responseData,
         user,
         requiresProfileCompletion,
         message: 'OTP verified successfully'

@@ -16,13 +16,12 @@ import {
 import { MaterialIconFallback as MaterialIcon } from '@src/utils/iconUtils';
 import MaterialCommunityIcon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useNavigation } from '@react-navigation/native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const { width, height } = Dimensions.get('window');
 
 export default function PayoutScreen() {
   const navigation = useNavigation();
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [withdrawLoading, setWithdrawLoading] = useState(false);
   const [walletData, setWalletData] = useState(null);
   const [payoutMethods, setPayoutMethods] = useState([]);
@@ -39,82 +38,32 @@ export default function PayoutScreen() {
   const loadData = async () => {
     try {
       setLoading(true);
-      
-      // Load wallet data
-      const savedWallet = await AsyncStorage.getItem('wallet_data');
-      if (savedWallet) {
-        const wallet = JSON.parse(savedWallet);
-        setWalletData(wallet);
-        
-        // Only show for drivers
-        if (!wallet.isDriver) {
-          Alert.alert(
-            'Access Restricted',
-            'Payouts are only available for driver accounts.',
-            [
-              { text: 'OK', onPress: () => navigation.goBack() }
-            ]
-          );
-        }
-      }
-      
-      // Load payout methods
-      const savedMethods = await AsyncStorage.getItem('payout_methods');
-      if (savedMethods) {
-        const methods = JSON.parse(savedMethods);
-        setPayoutMethods(methods);
-        if (methods.length > 0) {
-          const defaultMethod = methods.find(m => m.isDefault) || methods[0];
-          setSelectedMethod(defaultMethod);
-        }
-      }
-      
-      // Load payout history
-      const savedHistory = await AsyncStorage.getItem('payout_history');
-      if (savedHistory) {
-        setTransactionHistory(JSON.parse(savedHistory));
-      } else {
-        // Mock payout history
-        const mockHistory = [
-          {
-            id: '1',
-            amount: 25000,
-            fee: 250,
-            netAmount: 24750,
-            method: 'Mobile Money',
-            status: 'completed',
-            timestamp: new Date(Date.now() - 2 * 24 * 3600000).toISOString(),
-            reference: 'PAYOUT-001',
-          },
-          {
-            id: '2',
-            amount: 15000,
-            fee: 150,
-            netAmount: 14850,
-            method: 'Bank Transfer',
-            status: 'pending',
-            timestamp: new Date(Date.now() - 1 * 3600000).toISOString(),
-            reference: 'PAYOUT-002',
-          },
-          {
-            id: '3',
-            amount: 30000,
-            fee: 300,
-            netAmount: 29700,
-            method: 'Mobile Money',
-            status: 'failed',
-            timestamp: new Date(Date.now() - 5 * 24 * 3600000).toISOString(),
-            reference: 'PAYOUT-003',
-            failureReason: 'Insufficient funds',
-          },
-        ];
-        setTransactionHistory(mockHistory);
-        await AsyncStorage.setItem('payout_history', JSON.stringify(mockHistory));
-      }
-      
-      setLoading(false);
+      const { apiClient } = await import('@src/services/api/client');
+
+      const walletRes = await apiClient.get('/wallet');
+      setWalletData({
+        balance: walletRes.data.balance,
+        pending: 0,
+        totalEarned: walletRes.data.total_earned || 0,
+        isDriver: true,
+      });
+
+      const payoutRes = await apiClient.get('/wallet/payouts');
+      setTransactionHistory(payoutRes.data.payouts || []);
+
+      const defaultMethod = {
+        id: 'mobile_money',
+        name: 'Mobile Money',
+        icon: 'cellphone',
+        color: '#10B981',
+        type: 'mobile_money',
+        isDefault: true,
+      };
+      setPayoutMethods([defaultMethod]);
+      setSelectedMethod(defaultMethod);
     } catch (error) {
       console.error('Error loading payout data:', error);
+    } finally {
       setLoading(false);
     }
   };
@@ -164,51 +113,48 @@ export default function PayoutScreen() {
 
     try {
       const amount = parseFloat(withdrawAmount);
-      const fee = calculateFee(amount);
-      const netAmount = amount - fee;
+      const { apiClient } = await import('@src/services/api/client');
+      const response = await apiClient.post('/wallet/payout', {
+        amount,
+        method: selectedMethod.type,
+      });
+      console.log('✅ Payout submitted:', response.data);
 
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 2000));
-
-      // Update wallet balance
-      const updatedWallet = {
-        ...walletData,
-        balance: walletData.balance - amount,
-      };
-      await AsyncStorage.setItem('wallet_data', JSON.stringify(updatedWallet));
-      setWalletData(updatedWallet);
-
-      // Add to payout history
-      const newPayout = {
-        id: Date.now().toString(),
-        amount: amount,
-        fee: fee,
-        netAmount: netAmount,
-        method: selectedMethod.name,
-        status: isInstant ? 'processing' : 'pending',
-        timestamp: new Date().toISOString(),
-        reference: `PAYOUT-${Date.now().toString().slice(-6)}`,
-        isInstant: isInstant,
-      };
-
-      const updatedHistory = [newPayout, ...transactionHistory];
-      await AsyncStorage.setItem('payout_history', JSON.stringify(updatedHistory));
-      setTransactionHistory(updatedHistory);
-
-      // Clear form
+      setWalletData(prev => ({
+        ...prev,
+        balance: prev.balance - amount,
+      }));
       setWithdrawAmount('');
       setIsInstant(false);
 
+      try {
+        const walletRes = await apiClient.get('/wallet');
+        setWalletData(prev => ({
+          ...prev,
+          balance: walletRes.data.balance,
+        }));
+      } catch (error) {
+        console.error('Payout submitted, but wallet refresh failed:', error.message);
+      }
+
+      try {
+        const payoutRes = await apiClient.get('/wallet/payouts');
+        setTransactionHistory(payoutRes.data.payouts || []);
+      } catch (error) {
+        console.error('Payout submitted, but history refresh failed:', error.message);
+      }
+
       Alert.alert(
         'Withdrawal Request Submitted',
-        `Your withdrawal of MK ${amount.toLocaleString()} has been submitted successfully. ${
-          isInstant ? 'Funds will be available within 2 hours.' : 'Funds will be processed within 24-48 hours.'
-        }`,
+        response.data.message || `Withdrawal of MK ${amount.toLocaleString()} submitted successfully.`,
         [{ text: 'OK' }]
       );
     } catch (error) {
-      console.error('Error processing withdrawal:', error);
-      Alert.alert('Error', 'Failed to process withdrawal. Please try again.');
+      console.error('❌ Withdrawal error:', error.response?.data || error.message);
+      Alert.alert(
+        'Withdrawal Failed',
+        error.response?.data?.detail || 'Could not process withdrawal. Please try again.',
+      );
     } finally {
       setWithdrawLoading(false);
     }

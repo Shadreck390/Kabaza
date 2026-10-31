@@ -86,6 +86,14 @@ const TRANSACTION_TYPES = [
 
 export default function DriverEarningsDetails() {
   const navigation = useNavigation();
+
+  useEffect(() => {
+    Alert.alert(
+      'Coming Soon',
+      'Advanced analytics coming soon. Showing basic earnings for now.',
+      [{ text: 'OK', onPress: () => navigation.navigate('Earnings') }]
+    );
+  }, []);
   
   // State Management
   const [selectedFilter, setSelectedFilter] = useState('week');
@@ -861,6 +869,13 @@ export default function DriverEarningsDetails() {
       useNativeDriver: true,
     }).start();
   }, []);
+
+  return (
+    <View style={styles.loadingContainer}>
+      <ActivityIndicator size="large" color="#22C55E" />
+      <Text style={styles.loadingText}>Redirecting to earnings...</Text>
+    </View>
+  );
 
   // Show loading state
   if (loading && !earningsData) {

@@ -1,3 +1,4 @@
+import AuthAPI from '../../src/services/api/authAPI';
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Alert, ScrollView, ActivityIndicator } from 'react-native';
 import Icon from 'react-native-vector-icons/FontAwesome';
@@ -10,10 +11,42 @@ export default function PhoneOrGoogleScreen({ navigation }) {
   const [socialAuthMethod, setSocialAuthMethod] = useState(null);
   const [socialUserInfo, setSocialUserInfo] = useState(null);
 
+  const normalizeCountryCode = (country) => {
+    if (!country?.callingCode) return '265';
+
+    const callingCode = Array.isArray(country.callingCode)
+      ? country.callingCode[0]
+      : String(country.callingCode);
+
+    return callingCode.replace(/\D/g, '') || '265';
+  };
+
+  const normalizePhoneDigits = (value) => (value || '').replace(/\D/g, '');
+
+  const buildFullPhoneNumber = (value, country) => {
+    const digits = normalizePhoneDigits(value);
+    if (!digits) return null;
+
+    const callingCode = normalizeCountryCode(country);
+    return `+${callingCode}${digits}`;
+  };
+
+  const isValidPhoneNumber = (value, country) => {
+    const digits = normalizePhoneDigits(value);
+    if (!digits || digits.length < 9 || digits.length > 15) {
+      return false;
+    }
+
+    const countryCode = normalizeCountryCode(country);
+    const minimumLength = countryCode === '265' ? 9 : 7;
+
+    return digits.length >= minimumLength;
+  };
+
   // ✅ FIXED: Clean phone number input
   const handlePhoneNumberChange = (input) => {
     // Remove any non-digit characters (spaces, dashes, etc.)
-    const cleanedInput = input.replace(/\D/g, '');
+    const cleanedInput = normalizePhoneDigits(input);
     setPhoneNumber(cleanedInput);
   };
 
@@ -21,111 +54,72 @@ export default function PhoneOrGoogleScreen({ navigation }) {
     setSelectedCountry(country);
   };
 
-  const handleContinue = () => {
-    if (phoneNumber && phoneNumber.length >= 9) {
-      // ✅ FIXED: Check if callingCode exists and is valid
-      let fullPhoneNumber;
-
-      if (selectedCountry?.callingCode) {
-        // Remove any non-digit characters from phone number
-        const cleanedPhoneNumber = phoneNumber.replace(/\D/g, '');
-        fullPhoneNumber = `+${selectedCountry.callingCode}${cleanedPhoneNumber}`;
-      } else {
-        // Default to Malawi country code if none selected
-        const cleanedPhoneNumber = phoneNumber.replace(/\D/g, '');
-        fullPhoneNumber = `+265${cleanedPhoneNumber}`;
-      }
-
-      console.log('✅ Sending phone number:', fullPhoneNumber); // Debug log
-
-      navigation.navigate('OtpVerification', { 
-        phoneNumber: fullPhoneNumber,
-        authMethod: 'phone',
-      });
-    } else {
+  const handleContinue = async () => {
+    if (!isValidPhoneNumber(phoneNumber, selectedCountry)) {
       Alert.alert('Invalid Phone Number', 'Please enter a valid phone number to continue.');
+      return;
+    }
+
+    const fullPhoneNumber = buildFullPhoneNumber(phoneNumber, selectedCountry);
+
+    console.log('✅ Requesting OTP for:', fullPhoneNumber);
+
+    setLoading(true);
+    try {
+      const result = await AuthAPI.requestOTP(fullPhoneNumber);
+
+      if (result.success) {
+        navigation.navigate('OtpVerification', {
+          phoneNumber: fullPhoneNumber,
+          authMethod: 'phone',
+        });
+      } else {
+        Alert.alert('Error', result.message || 'Could not send OTP.');
+      }
+    } catch (error) {
+      Alert.alert('Network Error', 'Make sure the backend is running.');
+    } finally {
+      setLoading(false);
     }
   };
 
-  // Mock Google Sign In
+  // TODO: Implement real Google Sign In (Slice 5)
   const handleGoogleSignIn = () => {
-    setLoading(true);
-    
-    setTimeout(() => {
-      const mockUserInfo = {
-        name: 'John Doe',
-        givenName: 'John',
-        familyName: 'Doe',
-        email: 'john.doe@gmail.com',
-        id: '123456789'
-      };
-      
-      setSocialUserInfo(mockUserInfo);
-      setSocialAuthMethod('google');
-      setLoading(false);
-      
-      Alert.alert(
-        'Google Sign In Successful',
-        `Welcome ${mockUserInfo.name}! Please verify your phone number to continue.`,
-        [{ text: 'OK' }]
-      );
-    }, 1500);
+    Alert.alert(
+      'Coming Soon',
+      'Google Sign-In will be available in a future update. Please continue with your phone number.',
+      [{ text: 'OK' }]
+    );
   };
 
-  // Mock Facebook Sign In
+  // TODO: Implement real Facebook Sign In (Slice 5)
   const handleFacebookSignIn = () => {
-    setLoading(true);
-    
-    setTimeout(() => {
-      const mockUserInfo = {
-        name: 'Jane Smith',
-        first_name: 'Jane',
-        last_name: 'Smith',
-        email: 'jane.smith@facebook.com',
-        id: '987654321'
-      };
-      
-      setSocialUserInfo(mockUserInfo);
-      setSocialAuthMethod('facebook');
-      setLoading(false);
-      
-      Alert.alert(
-        'Facebook Sign In Successful',
-        `Welcome ${mockUserInfo.name}! Please verify your phone number to continue.`,
-        [{ text: 'OK' }]
-      );
-    }, 1500);
+    Alert.alert(
+      'Coming Soon',
+      'Facebook Sign-In will be available in a future update. Please continue with your phone number.',
+      [{ text: 'OK' }]
+    );
   };
 
   // ✅ FIXED: Updated with same cleaning logic
   const handleSocialContinue = () => {
-    if (phoneNumber && phoneNumber.length >= 10) {
-      // ✅ FIXED: Check if callingCode exists and is valid
-      let fullPhoneNumber;
-
-      if (selectedCountry?.callingCode) {
-        // Remove any non-digit characters from phone number
-        const cleanedPhoneNumber = phoneNumber.replace(/\D/g, '');
-        fullPhoneNumber = `+${selectedCountry.callingCode}${cleanedPhoneNumber}`;
-      } else {
-        // Default to Malawi country code if none selected
-        const cleanedPhoneNumber = phoneNumber.replace(/\D/g, '');
-        fullPhoneNumber = `+265${cleanedPhoneNumber}`;
-      }
-      
-      console.log('✅ Sending phone number (social):', fullPhoneNumber); // Debug log
-      
-      navigation.navigate('OtpVerification', { 
-        phoneNumber: fullPhoneNumber,
-        authMethod: socialAuthMethod,
-        socialUserInfo: socialUserInfo,
-      });
-      // Reset social auth state
-      setSocialAuthMethod(null);
-      setSocialUserInfo(null);
-    } else {
+    if (!isValidPhoneNumber(phoneNumber, selectedCountry)) {
       Alert.alert('Phone Required', 'Please enter a valid phone number to continue.');
+      return;
     }
+
+    const fullPhoneNumber = buildFullPhoneNumber(phoneNumber, selectedCountry);
+
+    console.log('✅ Sending phone number (social):', fullPhoneNumber);
+
+    navigation.navigate('OtpVerification', {
+      phoneNumber: fullPhoneNumber,
+      authMethod: socialAuthMethod,
+      socialUserInfo: socialUserInfo,
+    });
+    // Reset social auth state
+    setSocialAuthMethod(null);
+    setSocialUserInfo(null);
   };
 
   // Go back to main login options

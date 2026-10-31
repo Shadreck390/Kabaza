@@ -28,131 +28,6 @@ import { BlurView } from '@react-native-community/blur';
 
 const { width, height } = Dimensions.get('window');
 
-// Mock ride history data with more details
-const MOCK_RIDES = [
-  {
-    id: '1',
-    date: 'Today, 10:45 AM',
-    pickup: 'Area 3 Shopping Complex',
-    pickupCoordinates: { latitude: -13.9583, longitude: 33.7689 },
-    destination: 'Lilongwe City Mall',
-    destinationCoordinates: { latitude: -13.9626, longitude: 33.7741 },
-    driver: 'John Banda',
-    driverImage: 'https://randomuser.me/api/portraits/men/32.jpg',
-    vehicle: 'Toyota Corolla - LL 2345 A',
-    vehicleType: 'kabaza',
-    fare: 850,
-    status: 'completed',
-    rating: 5,
-    distance: '2.5 km',
-    duration: '8 min',
-    paymentMethod: 'cash',
-    receiptId: 'RCPT-2024-001',
-    route: [
-      { latitude: -13.9583, longitude: 33.7689 },
-      { latitude: -13.9626, longitude: 33.7741 },
-    ],
-    carbonSaved: 1.2,
-    timeSaved: 15,
-    waitTime: '2 min',
-  },
-  {
-    id: '2',
-    date: 'Yesterday, 3:30 PM',
-    pickup: 'Current Location',
-    pickupCoordinates: { latitude: -13.9583, longitude: 33.7689 },
-    destination: 'Kamuzu Central Hospital',
-    destinationCoordinates: { latitude: -13.9626, longitude: 33.7741 },
-    driver: 'Sarah Mwale',
-    driverImage: 'https://randomuser.me/api/portraits/women/44.jpg',
-    vehicle: 'Honda Fit - LL 5678 B',
-    vehicleType: 'comfort',
-    fare: 950,
-    status: 'completed',
-    rating: 4,
-    distance: '3.2 km',
-    duration: '12 min',
-    paymentMethod: 'mobile_money',
-    receiptId: 'RCPT-2024-002',
-    route: [
-      { latitude: -13.9825, longitude: 33.7861 },
-      { latitude: -13.9626, longitude: 33.7741 },
-    ],
-    carbonSaved: 1.8,
-    timeSaved: 20,
-    waitTime: '3 min',
-  },
-  {
-    id: '3',
-    date: 'Dec 15, 2:15 PM',
-    pickup: 'Bunda Taxi Rank',
-    pickupCoordinates: { latitude: -13.9583, longitude: 33.7689 },
-    destination: 'Likuni Hospital',
-    destinationCoordinates: { latitude: -13.9626, longitude: 33.7741 },
-    driver: 'Mike Phiri',
-    driverImage: 'https://randomuser.me/api/portraits/men/67.jpg',
-    vehicle: 'Toyota Premio - LL 9012 C',
-    vehicleType: 'green',
-    fare: 1200,
-    status: 'completed',
-    rating: 5,
-    distance: '5.1 km',
-    duration: '18 min',
-    paymentMethod: 'wallet',
-    receiptId: 'RCPT-2024-003',
-    route: [
-      { latitude: -13.9750, longitude: 33.7867 },
-      { latitude: -13.9626, longitude: 33.7741 },
-    ],
-    carbonSaved: 2.3,
-    timeSaved: 25,
-    waitTime: '4 min',
-  },
-  {
-    id: '4',
-    date: 'Dec 14, 11:20 AM',
-    pickup: 'Current Location',
-    pickupCoordinates: { latitude: -13.9583, longitude: 33.7689 },
-    destination: 'Mzuzu University',
-    destinationCoordinates: { latitude: -13.9626, longitude: 33.7741 },
-    driver: 'Chimwemwe Kanyenda',
-    driverImage: 'https://randomuser.me/api/portraits/women/68.jpg',
-    vehicle: 'Nissan Sunny - MZ 3456 D',
-    vehicleType: 'xl',
-    fare: 1500,
-    status: 'cancelled',
-    rating: null,
-    distance: '4.8 km',
-    duration: '15 min',
-    paymentMethod: 'cash',
-    receiptId: 'RCPT-2024-004',
-    cancellationFee: 200,
-    cancellationReason: 'Driver was delayed',
-  },
-  {
-    id: '5',
-    date: 'Dec 12, 9:05 AM',
-    pickup: 'Crossroads Hotel',
-    pickupCoordinates: { latitude: -13.9583, longitude: 33.7689 },
-    destination: 'Lilongwe Bus Station',
-    destinationCoordinates: { latitude: -13.9626, longitude: 33.7741 },
-    driver: 'Temwanani Moyo',
-    driverImage: 'https://randomuser.me/api/portraits/women/23.jpg',
-    vehicle: 'Toyota Corolla - LL 7890 E',
-    vehicleType: 'kabaza',
-    fare: 750,
-    status: 'completed',
-    rating: 4,
-    distance: '1.8 km',
-    duration: '6 min',
-    paymentMethod: 'card',
-    receiptId: 'RCPT-2024-005',
-    carbonSaved: 0.8,
-    timeSaved: 10,
-    waitTime: '1 min',
-  },
-];
-
 // Filters
 const FILTERS = [
   { id: 'all', label: 'All Rides', icon: 'history' },
@@ -182,8 +57,8 @@ const AnimatedLinearGradient = Animated.createAnimatedComponent(LinearGradient);
 export default function RideHistoryScreen() {
   const navigation = useNavigation();
   const [userData, setUserData] = useState(null);
-  const [rides, setRides] = useState(MOCK_RIDES);
-  const [filteredRides, setFilteredRides] = useState(MOCK_RIDES);
+  const [rides, setRides] = useState([]);
+  const [filteredRides, setFilteredRides] = useState([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -268,7 +143,6 @@ export default function RideHistoryScreen() {
 
   useEffect(() => {
     loadUserData();
-    calculateStats();
   }, []);
 
   useEffect(() => {
@@ -278,10 +152,58 @@ export default function RideHistoryScreen() {
   const loadUserData = async () => {
     const data = await getUserData();
     setUserData(data);
+    await fetchRideHistory();
   };
 
-  const calculateStats = () => {
-    const completedRides = rides.filter(ride => ride.status === 'completed');
+  const fetchRideHistory = async () => {
+    try {
+      setLoading(true);
+      const { apiClient } = await import('@src/services/api/client');
+      const response = await apiClient.get('/rides/history');
+
+      const rawRides = response.data.rides || [];
+      const formattedRides = rawRides.map(r => ({
+        id: r.id,
+        numericId: r.numericId,
+        date: new Date(r.created_at).toLocaleDateString('en-GB', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        }) + ', ' + new Date(r.created_at).toLocaleTimeString('en-GB', {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+        pickup: r.pickup,
+        destination: r.destination,
+        driver: r.driver_name,
+        driverImage: null,
+        vehicle: 'Kabaza Vehicle',
+        vehicleType: 'kabaza',
+        fare: r.fare,
+        status: r.status === 'cancelled_by_rider' ? 'cancelled' : r.status,
+        rating: null,
+        distance: `${r.distance_km.toFixed(1)} km`,
+        duration: `${r.duration_min} min`,
+        paymentMethod: r.payment_method,
+        waitTime: '—',
+      }));
+
+      setRides(formattedRides);
+      calculateStats(formattedRides);
+      console.log(`✅ Loaded ${formattedRides.length} real rides from PostgreSQL`);
+    } catch (error) {
+      console.error('❌ Could not load ride history:', error.message);
+      Alert.alert(
+        'Could Not Load History',
+        error.response?.data?.detail || 'Please check your internet connection.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const calculateStats = (ridesToCalculate = rides) => {
+    const completedRides = ridesToCalculate.filter(ride => ride.status === 'completed');
     const totalSpent = completedRides.reduce((sum, ride) => sum + ride.fare, 0);
     const totalDistance = completedRides.reduce((sum, ride) => {
       const distance = parseFloat(ride.distance.split(' ')[0]);
@@ -293,7 +215,7 @@ export default function RideHistoryScreen() {
     const avgRating = ratings.length > 0 ? ratings.reduce((a, b) => a + b, 0) / ratings.length : 0;
 
     setStats({
-      totalRides: rides.length,
+      totalRides: ridesToCalculate.length,
       totalSpent,
       avgRating,
       totalDistance,
@@ -375,24 +297,11 @@ export default function RideHistoryScreen() {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    // Simulate API call with animations
-    Animated.sequence([
-      Animated.timing(headerOpacity, {
-        toValue: 0.5,
-        duration: 200,
-        useNativeDriver: true,
-      }),
-      Animated.timing(headerOpacity, {
-        toValue: 1,
-        duration: 200,
-        useNativeDriver: true,
-      }),
-    ]).start();
-    
-    setTimeout(() => {
+    try {
+      await fetchRideHistory();
+    } finally {
       setRefreshing(false);
-      calculateStats();
-    }, 1500);
+    }
   };
 
   const handleRidePress = (ride) => {
@@ -458,7 +367,7 @@ export default function RideHistoryScreen() {
   };
 
   const handleRateRide = (ride) => {
-    navigation.navigate('RateRide', { rideId: ride.id });
+    navigation.navigate('RateRide', { rideId: ride.numericId ?? ride.id });
   };
 
   const handleFilterPress = () => {

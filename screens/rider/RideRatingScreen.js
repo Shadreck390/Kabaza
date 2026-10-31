@@ -310,72 +310,84 @@ export default function RideRatingScreen() {
       return;
     }
 
-    setIsSubmitting(true);
-
-    // Button press animation
-    Animated.sequence([
-      Animated.spring(submitButtonScale, {
-        toValue: 0.95,
-        useNativeDriver: true,
-        tension: 150,
-        friction: 3,
-      }),
-      Animated.spring(submitButtonScale, {
-        toValue: 1,
-        useNativeDriver: true,
-        tension: 150,
-        friction: 3,
-      }),
-    ]).start();
-
     try {
-      // Simulate API delay
-      await new Promise(resolve => setTimeout(resolve, 1500));
+      const numericRideId = Number(route.params?.numericRideId ?? rideId);
+      const rateeId = Number(driver?.id ?? 2);
 
-      // Save rating data
+      if (!Number.isSafeInteger(numericRideId) || numericRideId <= 0) {
+        Alert.alert('Rating Failed', 'A valid numeric ride ID is required to submit your rating.');
+        return;
+      }
+
+      if (!Number.isSafeInteger(rateeId) || rateeId <= 0) {
+        Alert.alert('Rating Failed', 'A valid numeric driver ID is required to submit your rating.');
+        return;
+      }
+
+      setIsSubmitting(true);
+
+      Animated.sequence([
+        Animated.spring(submitButtonScale, {
+          toValue: 0.95,
+          useNativeDriver: true,
+          tension: 150,
+          friction: 3,
+        }),
+        Animated.spring(submitButtonScale, {
+          toValue: 1,
+          useNativeDriver: true,
+          tension: 150,
+          friction: 3,
+        }),
+      ]).start();
+
+      const { apiClient } = await import('@src/services/api/client');
+      const ratingPayload = {
+        ride_id: numericRideId,
+        ratee_id: rateeId,
+        stars: rating,
+        comment: comment.trim() || null,
+      };
+
+      console.log('⭐ Sending rating:', ratingPayload);
+
+      const response = await apiClient.post('/ratings', ratingPayload);
+      console.log('✅ Rating saved:', response.data);
+
       const ratingData = {
-        rideId: rideId || `ride-${Date.now()}`,
-        driverId: driver?.id || 'driver-001',
-        driverName: driver?.name || 'John Banda',
+        rideId: numericRideId,
+        driverId: rateeId,
+        driverName: driver?.name || 'Driver',
         rating,
         tags: selectedTags,
         comment: comment.trim(),
         emotion: selectedEmotion,
         timestamp: new Date().toISOString(),
       };
-
-      // Save locally
       const existingRatings = await AsyncStorage.getItem('user_ratings');
       const ratings = existingRatings ? JSON.parse(existingRatings) : [];
       ratings.push(ratingData);
       await AsyncStorage.setItem('user_ratings', JSON.stringify(ratings));
 
-      // Show success animation
       showSuccessAnimation();
 
-      // Success message with delay
       setTimeout(() => {
         Alert.alert(
           '🎉 Thank You!',
-          'Your feedback helps drivers improve and keeps our community safe.',
+          'Your feedback helps drivers improve.',
           [
-            {
-              text: 'View Ride History',
-              onPress: () => navigation.navigate('RideHistory'),
-              style: 'default',
-            },
-            {
-              text: 'Book Another Ride',
-              onPress: () => navigation.navigate('RiderHome'),
-              style: 'cancel',
-            },
+            { text: 'View Ride History', onPress: () => navigation.navigate('RideHistory') },
+            { text: 'Book Another Ride', onPress: () => navigation.navigate('RiderHome') },
           ]
         );
       }, 800);
 
     } catch (error) {
-      console.error('Error submitting rating:', error);
-      Alert.alert('Error', 'Failed to submit rating. Please try again.');
+      console.error('❌ Rating error:', error.response?.data || error.message);
+      Alert.alert(
+        'Rating Failed',
+        error.response?.data?.detail || 'Could not save rating. Please try again.'
+      );
     } finally {
       setIsSubmitting(false);
     }

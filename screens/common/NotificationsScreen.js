@@ -52,120 +52,26 @@ export default function NotificationsScreen() {
   const loadNotifications = async () => {
     try {
       setLoading(true);
-      
-      // Try to load from AsyncStorage first
-      const savedNotifications = await AsyncStorage.getItem('user_notifications');
-      if (savedNotifications) {
-        const parsed = JSON.parse(savedNotifications);
-        // Apply filter
-        const filtered = applyFilter(parsed, filter);
-        setNotifications(filtered);
-      } else {
-        // Load mock data
-        const mockNotifications = getMockNotifications();
-        const filtered = applyFilter(mockNotifications, filter);
-        setNotifications(filtered);
-      }
-      
-      setLoading(false);
-      setRefreshing(false);
+
+      const { apiClient } = await import('@src/services/api/client');
+      const response = await apiClient.get('/rides/notifications');
+      const raw = response.data.notifications || [];
+      const mapped = raw.map(n => ({
+        ...n,
+        icon: 'directions-car',
+        color: '#3B82F6',
+      }));
+
+      setNotifications(applyFilter(mapped, filter));
+      console.log(`✅ Loaded ${mapped.length} notifications`);
     } catch (error) {
-      console.error('Error loading notifications:', error);
+      console.error('❌ Notifications fetch error:', error.message);
+      setNotifications([]);
+    } finally {
       setLoading(false);
       setRefreshing(false);
     }
   };
-
-  const getMockNotifications = () => [
-    {
-      id: '1',
-      type: NOTIFICATION_TYPES.RIDE,
-      title: 'Ride Request Accepted',
-      message: 'John Banda has accepted your ride request. ETA: 5 minutes',
-      timestamp: new Date(Date.now() - 5 * 60000).toISOString(),
-      read: false,
-      data: { rideId: 'ride-001' },
-      icon: 'directions-car',
-      color: '#3B82F6',
-    },
-    {
-      id: '2',
-      type: NOTIFICATION_TYPES.PAYMENT,
-      title: 'Payment Successful',
-      message: 'MK 850 has been deducted from your wallet for ride #RIDE-001',
-      timestamp: new Date(Date.now() - 2 * 3600000).toISOString(),
-      read: true,
-      data: { transactionId: 'tx-001', amount: 850 },
-      icon: 'check-circle',
-      color: '#22C55E',
-    },
-    {
-      id: '3',
-      type: NOTIFICATION_TYPES.PROMOTION,
-      title: 'Weekend Special!',
-      message: 'Get 20% off on all Kabaza rides this weekend. Use code: WEEKEND20',
-      timestamp: new Date(Date.now() - 24 * 3600000).toISOString(),
-      read: true,
-      data: { promoCode: 'WEEKEND20' },
-      icon: 'local-offer',
-      color: '#F59E0B',
-    },
-    {
-      id: '4',
-      type: NOTIFICATION_TYPES.SECURITY,
-      title: 'Security Alert',
-      message: 'New login detected from iPhone 14. If this wasn\'t you, please secure your account.',
-      timestamp: new Date(Date.now() - 2 * 24 * 3600000).toISOString(),
-      read: false,
-      data: { device: 'iPhone 14' },
-      icon: 'security',
-      color: '#EF4444',
-    },
-    {
-      id: '5',
-      type: NOTIFICATION_TYPES.RIDE,
-      title: 'Ride Completed',
-      message: 'Your ride with Sarah Mwale has been completed. Please rate your experience.',
-      timestamp: new Date(Date.now() - 3 * 24 * 3600000).toISOString(),
-      read: true,
-      data: { rideId: 'ride-002', driverId: 'driver-002' },
-      icon: 'done-all',
-      color: '#3B82F6',
-    },
-    {
-      id: '6',
-      type: NOTIFICATION_TYPES.SYSTEM,
-      title: 'App Update Available',
-      message: 'Update to version 2.0.1 for new features and bug fixes.',
-      timestamp: new Date(Date.now() - 7 * 24 * 3600000).toISOString(),
-      read: true,
-      data: { version: '2.0.1' },
-      icon: 'system-update',
-      color: '#8B5CF6',
-    },
-    {
-      id: '7',
-      type: NOTIFICATION_TYPES.SUPPORT,
-      title: 'Support Request Update',
-      message: 'Your support ticket #TICKET-001 has been resolved.',
-      timestamp: new Date(Date.now() - 10 * 24 * 3600000).toISOString(),
-      read: true,
-      data: { ticketId: 'TICKET-001' },
-      icon: 'support-agent',
-      color: '#3B82F6',
-    },
-    {
-      id: '8',
-      type: NOTIFICATION_TYPES.PROMOTION,
-      title: 'Referral Bonus!',
-      message: 'You earned MK 500 for referring a friend. Your balance is now MK 1,500.',
-      timestamp: new Date(Date.now() - 14 * 24 * 3600000).toISOString(),
-      read: true,
-      data: { amount: 500, balance: 1500 },
-      icon: 'people',
-      color: '#F59E0B',
-    },
-  ];
 
   const applyFilter = (notificationsList, currentFilter) => {
     let filtered = [...notificationsList];
@@ -220,56 +126,20 @@ export default function NotificationsScreen() {
   };
 
   const handleNotificationPress = async (notification) => {
-    // Mark as read
-    const updatedNotifications = notifications.map(n =>
-      n.id === notification.id ? { ...n, read: true } : n
+    setNotifications(prev =>
+      prev.map(n => n.id === notification.id ? { ...n, read: true } : n)
     );
-    setNotifications(updatedNotifications);
-    
-    // Save to AsyncStorage
-    await AsyncStorage.setItem('user_notifications', JSON.stringify(updatedNotifications));
 
-    // Navigate based on notification type
-    switch (notification.type) {
-      case NOTIFICATION_TYPES.RIDE:
-        if (notification.data?.rideId) {
-          navigation.navigate('RideDetails', { rideId: notification.data.rideId });
-        }
-        break;
-      case NOTIFICATION_TYPES.PAYMENT:
-        navigation.navigate('TransactionHistory');
-        break;
-      case NOTIFICATION_TYPES.PROMOTION:
-        if (notification.data?.promoCode) {
-          navigation.navigate('Promotions', { promoCode: notification.data.promoCode });
-        }
-        break;
-      case NOTIFICATION_TYPES.SECURITY:
-        navigation.navigate('SecuritySettings');
-        break;
-      case NOTIFICATION_TYPES.SYSTEM:
-        // Handle app update
-        Alert.alert(
-          'App Update',
-          'Would you like to update now?',
-          [
-            { text: 'Later', style: 'cancel' },
-            { text: 'Update', onPress: () => console.log('Update initiated') },
-          ]
-        );
-        break;
-      default:
-        break;
+    if (notification.type === 'ride' && notification.data?.rideId) {
+      navigation.navigate('RideDetails', { rideId: notification.data.rideId });
     }
   };
 
-  const handleMarkAllAsRead = async () => {
-    const updatedNotifications = notifications.map(n => ({ ...n, read: true }));
-    setNotifications(updatedNotifications);
-    await AsyncStorage.setItem('user_notifications', JSON.stringify(updatedNotifications));
+  const handleMarkAllAsRead = () => {
+    setNotifications(prev => prev.map(n => ({ ...n, read: true })));
   };
 
-  const handleClearAll = async () => {
+  const handleClearAll = () => {
     Alert.alert(
       'Clear All Notifications',
       'Are you sure you want to clear all notifications?',
@@ -278,10 +148,7 @@ export default function NotificationsScreen() {
         {
           text: 'Clear',
           style: 'destructive',
-          onPress: async () => {
-            setNotifications([]);
-            await AsyncStorage.removeItem('user_notifications');
-          },
+          onPress: () => setNotifications([]),
         },
       ]
     );

@@ -13,18 +13,15 @@ import {
   RefreshControl,
   Alert,
   Platform,
-  AppState,
   Modal,
   TextInput
 } from 'react-native';
 import { ErrorBoundary } from 'react-error-boundary';
 import Icon from 'react-native-vector-icons/FontAwesome';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useSelector } from 'react-redux';
 import RNFS from 'react-native-fs';
 import Share from 'react-native-share';
 import { captureRef } from 'react-native-view-shot';
-import socketService from '@services/socket/socketService';
 
 // Error Fallback Component
 function ErrorFallback({ error, resetErrorBoundary }) {
@@ -48,8 +45,7 @@ function TripHistoryScreen({ navigation }) {
   const [exporting, setExporting] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearch, setShowSearch] = useState(false);
-  const [connectionStatus, setConnectionStatus] = useState('connecting');
-  const [liveUpdates, setLiveUpdates] = useState(true);
+  const connectionStatus = 'connected';
   const [stats, setStats] = useState({
     today: { earnings: 0, trips: 0 },
     week: { earnings: 0, trips: 0 },
@@ -75,32 +71,21 @@ function TripHistoryScreen({ navigation }) {
     status: 'completed'
   });
   
-  const [newTripsCount, setNewTripsCount] = useState(0);
   const [lastSync, setLastSync] = useState(null);
   
-  const scrollViewRef = useRef(null);
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const pulseAnim = useRef(new Animated.Value(1)).current;
-  const appState = useRef(AppState.currentState);
-  const syncInterval = useRef(null);
-  const reconnectTimeout = useRef(null);
   const viewRef = useRef();
 
-  const user = useSelector(state => state.auth.user);
-
-  // Initialize real-time trip history
   useEffect(() => {
-    initializeRealTimeHistory();
-    
-    // Setup app state listener
-    const appStateSubscription = AppState.addEventListener('change', handleAppStateChange);
-    
-    // Load saved filters
     loadSavedFilters();
-    
+    fetchTripHistory().finally(() => setLoading(false));
+    startAnimations();
+    setupHistoryListeners();
     return () => {
-      cleanup();
-      appStateSubscription?.remove();
+      pulseAnim.stopAnimation();
+      fadeAnim.stopAnimation();
+      saveFilters();
     };
   }, []);
 
@@ -112,194 +97,8 @@ function TripHistoryScreen({ navigation }) {
     }
   }, [filters, selectedFilter, tripData]);
 
-  const initializeRealTimeHistory = async () => {
-    try {
-      setLoading(true);
-      
-      // Load cached trip history
-      await loadCachedHistory();
-      
-      // Initialize socket connection
-      if (!socketService.isConnected) {
-        await socketService.initialize();
-      }
-      
-      // Setup history-specific socket listeners
-      setupHistoryListeners();
-      
-      // Start real-time updates
-      startRealTimeUpdates();
-      
-      // Fetch initial data from server
-      await fetchTripHistory();
-      
-      // Start animations
-      startAnimations();
-      
-    } catch (error) {
-      console.error('Real-time history initialization error:', error);
-      setConnectionStatus('error');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const setupHistoryListeners = () => {
-    // Listen for new completed trips
-    socketService.on('new_completed_trip', handleNewCompletedTrip);
-    
-    // Listen for trip updates (rating changes, fare adjustments)
-    socketService.on('trip_updated', handleTripUpdate);
-    
-    // Listen for analytics updates
-    socketService.on('analytics_update', handleAnalyticsUpdate);
-    
-    // Listen for connection status
-    socketService.on('connection_change', handleConnectionChange);
-    
-    // Listen for sync completion
-    socketService.on('history_sync_complete', handleHistorySyncComplete);
-  };
-
-  const handleNewCompletedTrip = (tripData) => {
-    console.log('New completed trip:', tripData);
-    
-    // Add to trip history
-    const newTrip = formatTripForHistory(tripData);
-    setTripData(prev => [newTrip, ...prev]);
-    
-    // Update new trips count
-    setNewTripsCount(prev => prev + 1);
-    
-    // Animate new trip addition
-    animateNewTrip();
-    
-    // Update stats
-    updateStatsWithNewTrip(tripData);
-    
-    // Cache updated history
-    cacheTripHistory();
-    
-    // Show notification
-    if (liveUpdates) {
-      showNewTripNotification(newTrip);
-    }
-  };
-
-  const handleTripUpdate = (updateData) => {
-    console.log('Trip updated:', updateData);
-    
-    // Update specific trip in history
-    setTripData(prev => prev.map(trip => {
-      if (trip.id === updateData.tripId) {
-        return {
-          ...trip,
-          ...updateData.updates,
-          updatedAt: new Date().toISOString()
-        };
-      }
-      return trip;
-    }));
-    
-    // Recalculate stats if fare changed
-    if (updateData.updates.fare) {
-      calculateStats();
-    }
-  };
-
-  const handleAnalyticsUpdate = (analyticsData) => {
-    console.log('Analytics update:', analyticsData);
-    
-    setAnalytics(prev => ({
-      ...prev,
-      ...analyticsData,
-      lastUpdated: new Date().toISOString()
-    }));
-  };
-
-  const handleConnectionChange = (data) => {
-    console.log('Connection status:', data.status);
-    setConnectionStatus(data.status);
-    
-    if (data.status === 'connected') {
-      // Sync history when reconnected
-      syncHistory();
-    } else if (data.status === 'disconnected') {
-      // Schedule reconnect
-      scheduleReconnect();
-    }
-  };
-
-  const handleHistorySyncComplete = (syncData) => {
-    console.log('History sync complete:', syncData);
-    
-    setLastSync(new Date().toISOString());
-    
-    if (syncData.newTrips > 0) {
-      setNewTripsCount(syncData.newTrips);
-      Alert.alert(
-        'Sync Complete',
-        `Synced ${syncData.newTrips} new trips from server`,
-        [{ text: 'OK' }]
-      );
-    }
-  };
-
-  const handleAppStateChange = (nextAppState) => {
-    if (appState.current.match(/inactive|background/) && nextAppState === 'active') {
-      // App came to foreground, refresh history
-      refreshHistory();
-    }
-    appState.current = nextAppState;
-  };
-
-  const loadCachedHistory = async () => {
-    try {
-      const cachedHistory = await AsyncStorage.getItem('cached_trip_history');
-      const cachedStats = await AsyncStorage.getItem('cached_trip_stats');
-      const cachedAnalytics = await AsyncStorage.getItem('cached_trip_analytics');
-      const cachedLiveUpdates = await AsyncStorage.getItem('trip_history_live_updates');
-      
-      if (cachedHistory) {
-        const parsedHistory = JSON.parse(cachedHistory);
-        
-        // Filter out trips older than 90 days
-        const ninetyDaysAgo = new Date();
-        ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
-        
-        const recentTrips = parsedHistory.filter(trip => {
-          const tripDate = new Date(trip.date || trip.completedAt);
-          return tripDate > ninetyDaysAgo;
-        });
-        
-        setTripData(recentTrips);
-      }
-      
-      if (cachedStats) {
-        setStats(JSON.parse(cachedStats));
-      }
-      
-      if (cachedAnalytics) {
-        setAnalytics(JSON.parse(cachedAnalytics));
-      }
-      
-      if (cachedLiveUpdates) {
-        setLiveUpdates(JSON.parse(cachedLiveUpdates));
-      }
-      
-    } catch (error) {
-      console.error('Error loading cached history:', error);
-    }
-  };
-
-  const cacheTripHistory = async () => {
-    try {
-      await AsyncStorage.setItem('cached_trip_history', JSON.stringify(tripData));
-      await AsyncStorage.setItem('cached_trip_stats', JSON.stringify(stats));
-      await AsyncStorage.setItem('cached_trip_analytics', JSON.stringify(analytics));
-    } catch (error) {
-      console.error('Error caching trip history:', error);
-    }
+    // Socket listeners disabled — history is loaded from the REST API.
   };
 
   const loadSavedFilters = async () => {
@@ -323,61 +122,52 @@ function TripHistoryScreen({ navigation }) {
 
   const fetchTripHistory = async () => {
     try {
-      if (!user?.id) return;
-      
-      // Request trip history from server
-      socketService.emit('request_trip_history', {
-        driverId: user.id,
-        dateRange: filters.dateRange,
-        timestamp: new Date().toISOString()
+      const { apiClient } = await import('@src/services/api/client');
+      const response = await apiClient.get('/rides/driver/history');
+      const rawTrips = response.data.trips || [];
+
+      const formatted = rawTrips.map(trip => {
+        const tripDate = trip.date || new Date().toISOString();
+        return {
+          id: trip.id,
+          numericId: trip.numericId,
+          date: formatDateForDisplay(tripDate),
+          passengerName: trip.passenger_name,
+          passengerId: null,
+          pickup: trip.pickup,
+          destination: trip.destination,
+          fare: `MWK ${trip.fare.toLocaleString()}`,
+          originalFare: trip.fare,
+          rating: 5,
+          status: trip.status,
+          paymentMethod: trip.payment_method,
+          distance: `${trip.distance_km.toFixed(1)} km`,
+          duration: `${trip.duration_minutes} min`,
+          completedAt: tripDate,
+          notes: '',
+          tip: 0,
+        };
       });
-      
+
+      setTripData(formatted);
+      setLastSync(new Date().toISOString());
+      console.log(`✅ Loaded ${formatted.length} real trips from DB`);
     } catch (error) {
-      console.error('Error fetching trip history:', error);
+      console.error('❌ Trip history fetch error:', error.message);
+      Alert.alert('Could Not Load Trips', 'Please check your connection.');
     }
   };
 
-  const syncHistory = async () => {
-    try {
-      if (!user?.id || connectionStatus !== 'connected') return;
-      
-      socketService.emit('sync_trip_history', {
-        driverId: user.id,
-        lastSync: lastSync || new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(), // Last week
-        timestamp: new Date().toISOString()
-      });
-      
-    } catch (error) {
-      console.error('Error syncing history:', error);
-    }
-  };
-
-  const refreshHistory = () => {
+  const refreshHistory = async () => {
     setRefreshing(true);
-    fetchTripHistory();
-    setTimeout(() => setRefreshing(false), 1000);
-  };
-
-  const scheduleReconnect = () => {
-    if (reconnectTimeout.current) {
-      clearTimeout(reconnectTimeout.current);
+    try {
+      await fetchTripHistory();
+    } finally {
+      setRefreshing(false);
     }
-    
-    reconnectTimeout.current = setTimeout(() => {
-      if (connectionStatus !== 'connected') {
-        initializeRealTimeHistory();
-      }
-    }, 5000);
   };
 
-  const startRealTimeUpdates = () => {
-    // Set up periodic sync (every 5 minutes)
-    syncInterval.current = setInterval(() => {
-      if (connectionStatus === 'connected' && liveUpdates) {
-        syncHistory();
-      }
-    }, 5 * 60 * 1000);
-  };
+  const syncHistory = () => refreshHistory();
 
   const startAnimations = () => {
     // Start pulse animation
@@ -405,50 +195,6 @@ function TripHistoryScreen({ navigation }) {
       easing: Easing.ease,
       useNativeDriver: true,
     }).start();
-  };
-
-  const animateNewTrip = () => {
-    // Flash animation for new trip
-    Animated.sequence([
-      Animated.timing(fadeAnim, {
-        toValue: 0.5,
-        duration: 200,
-        easing: Easing.ease,
-        useNativeDriver: true,
-      }),
-      Animated.timing(fadeAnim, {
-        toValue: 1,
-        duration: 200,
-        easing: Easing.ease,
-        useNativeDriver: true,
-      }),
-    ]).start();
-    
-    // Scroll to top if needed
-    if (scrollViewRef.current) {
-      scrollViewRef.current.scrollTo({ y: 0, animated: true });
-    }
-  };
-
-  const formatTripForHistory = (trip) => {
-    return {
-      id: trip.tripId || `trip_${Date.now()}`,
-      date: formatDateForDisplay(trip.completedAt || new Date().toISOString()),
-      passengerName: trip.passenger?.name || 'Passenger',
-      passengerId: trip.passengerId,
-      pickup: trip.pickupAddress || 'Pickup location',
-      destination: trip.destinationAddress || 'Destination',
-      fare: `MWK ${trip.fare?.toLocaleString() || '0'}`,
-      originalFare: trip.fare || 0,
-      rating: trip.passengerRating || 5,
-      status: trip.status || 'completed',
-      paymentMethod: trip.paymentMethod || 'cash',
-      distance: `${trip.distance?.toFixed(1) || '0.0'} km`,
-      duration: `${trip.duration || 0} min`,
-      completedAt: trip.completedAt || new Date().toISOString(),
-      notes: trip.notes || '',
-      tip: trip.tip || 0
-    };
   };
 
   const formatDateForDisplay = (dateString) => {
@@ -517,35 +263,6 @@ function TripHistoryScreen({ navigation }) {
     
     setStats(newStats);
     return newStats;
-  };
-
-  const updateStatsWithNewTrip = (trip) => {
-    const fare = trip.fare || 0;
-    const tip = trip.tip || 0;
-    const total = fare + tip;
-    
-    setStats(prev => ({
-      today: {
-        ...prev.today,
-        earnings: prev.today.earnings + total,
-        trips: prev.today.trips + 1
-      },
-      week: {
-        ...prev.week,
-        earnings: prev.week.earnings + total,
-        trips: prev.week.trips + 1
-      },
-      month: {
-        ...prev.month,
-        earnings: prev.month.earnings + total,
-        trips: prev.month.trips + 1
-      },
-      total: {
-        ...prev.total,
-        earnings: prev.total.earnings + total,
-        trips: prev.total.trips + 1
-      }
-    }));
   };
 
   const calculateAnalytics = () => {
@@ -715,20 +432,6 @@ function TripHistoryScreen({ navigation }) {
     return filtered;
   };
 
-  const showNewTripNotification = (trip) => {
-    Alert.alert(
-      '🚗 New Trip Completed!',
-      `${trip.passengerName} - ${trip.fare}`,
-      [
-        { text: 'Dismiss' },
-        { 
-          text: 'View Details', 
-          onPress: () => navigation.navigate('TripDetails', { trip }) 
-        }
-      ]
-    );
-  };
-
   const handleExportData = async () => {
     try {
       setExporting(true);
@@ -817,51 +520,6 @@ function TripHistoryScreen({ navigation }) {
       console.error('PDF export error:', error);
       throw error;
     }
-  };
-
-  const toggleLiveUpdates = () => {
-    const newState = !liveUpdates;
-    setLiveUpdates(newState);
-    
-    if (newState) {
-      startRealTimeUpdates();
-    } else {
-      if (syncInterval.current) {
-        clearInterval(syncInterval.current);
-        syncInterval.current = null;
-      }
-    }
-    
-    AsyncStorage.setItem('trip_history_live_updates', JSON.stringify(newState));
-  };
-
-  const clearNewTripsCount = () => {
-    setNewTripsCount(0);
-  };
-
-  const cleanup = () => {
-    // Clear intervals and timeouts
-    if (syncInterval.current) {
-      clearInterval(syncInterval.current);
-    }
-    
-    if (reconnectTimeout.current) {
-      clearTimeout(reconnectTimeout.current);
-    }
-    
-    // Stop animations
-    pulseAnim.stopAnimation();
-    fadeAnim.stopAnimation();
-    
-    // Remove socket listeners
-    socketService.off('new_completed_trip', handleNewCompletedTrip);
-    socketService.off('trip_updated', handleTripUpdate);
-    socketService.off('analytics_update', handleAnalyticsUpdate);
-    socketService.off('connection_change', handleConnectionChange);
-    socketService.off('history_sync_complete', handleHistorySyncComplete);
-    
-    // Save filters
-    saveFilters();
   };
 
   const renderConnectionStatus = () => {
@@ -983,7 +641,6 @@ function TripHistoryScreen({ navigation }) {
     <ErrorBoundary FallbackComponent={ErrorFallback}>
       <Animated.View ref={viewRef} style={{ flex: 1, opacity: fadeAnim }}>
         <ScrollView 
-          ref={scrollViewRef}
           style={styles.container}
           refreshControl={
             <RefreshControl 
@@ -1021,16 +678,6 @@ function TripHistoryScreen({ navigation }) {
                 )}
               </TouchableOpacity>
               
-              <TouchableOpacity 
-                style={styles.liveButton}
-                onPress={toggleLiveUpdates}
-              >
-                <Icon 
-                  name="wifi" 
-                  size={16} 
-                  color={liveUpdates ? "#00B894" : "#ccc"} 
-                />
-              </TouchableOpacity>
             </View>
           </View>
 
@@ -1052,20 +699,6 @@ function TripHistoryScreen({ navigation }) {
                 </TouchableOpacity>
               ) : null}
             </View>
-          )}
-
-          {/* New Trips Indicator */}
-          {newTripsCount > 0 && (
-            <TouchableOpacity 
-              style={styles.newTripsBanner}
-              onPress={clearNewTripsCount}
-            >
-              <Icon name="bell" size={14} color="#fff" />
-              <Text style={styles.newTripsText}>
-                {newTripsCount} new trip{newTripsCount !== 1 ? 's' : ''} completed
-              </Text>
-              <Icon name="times" size={12} color="#fff" />
-            </TouchableOpacity>
           )}
 
           {/* Earnings Summary */}
@@ -1215,25 +848,19 @@ function TripHistoryScreen({ navigation }) {
           <TouchableOpacity 
             style={styles.syncButton}
             onPress={syncHistory}
-            disabled={connectionStatus !== 'connected'}
           >
             <Icon 
               name="sync" 
               size={16} 
-              color={connectionStatus === 'connected' ? "#fff" : "#ccc"} 
+              color="#fff"
             />
-            <Text style={[
-              styles.syncButtonText,
-              { color: connectionStatus === 'connected' ? "#fff" : "#ccc" }
-            ]}>
-              {connectionStatus === 'connected' ? 'Sync Now' : 'Offline'}
+            <Text style={styles.syncButtonText}>
+              Sync Now
             </Text>
           </TouchableOpacity>
 
           <Text style={styles.footerText}>
-            {liveUpdates 
-              ? 'History updates in real-time. Pull to refresh manually.'
-              : 'Real-time updates disabled. Pull to refresh for latest trips.'}
+            Pull to refresh for the latest trips.
           </Text>
         </ScrollView>
       </Animated.View>

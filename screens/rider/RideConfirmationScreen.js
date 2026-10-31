@@ -1,3 +1,4 @@
+import apiClient from '@src/services/api/client';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
@@ -240,52 +241,31 @@ export default function RideConfirmationScreen() {
     try {
       setLoading(true);
 
-      // Generate unique request ID
-      const requestId = `ride_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-
-      // Prepare ride data
-      const rideData = {
-        requestId: requestId,
-        riderId: userId || user.id,
-        riderName: userName || user.name || 'Rider',
-        riderPhone: user.phone || '',
-        rideType: ride.name,
-        vehicleType: ride.vehicleType,
-        pickupLocation: {
+      // Build the payload to match the Python backend.
+      const ridePayload = {
+        pickup_location: {
           address: pickupLocation || 'Your Location',
-          coordinates: safePickupCoords 
+          coordinates: safePickupCoords,
         },
         destination: {
-          address: destinationAddress || destination,
-          coordinates: safeDestCoords
+          address: destinationAddress || destination || 'Destination',
+          coordinates: safeDestCoords,
         },
-        paymentMethod: paymentMethod || 'cash',
-        estimatedPrice: finalPrice,
-        actualPrice: finalPrice,
-        distance: ride.distance || 0,
-        estimatedTime: estimatedArrival,
-        surgeMultiplier: surgeMultiplier,
-        promoCode: usePromo ? 'PROMO20' : null,
-        status: 'searching',
-        createdAt: new Date().toISOString(),
-        riderRating: user.rating || 4.5
+        fare: finalPrice,
+        distance_km: ride.distance || 0,
+        duration_minutes: 10,
+        payment_method: paymentMethod || 'cash',
       };
 
-      console.log('Sending ride request:', rideData);
+      console.log('🚕 Sending ride request:', ridePayload);
 
-      // Try to send real-time ride request (but don't block navigation)
-      let socketSuccess = false;
-      try {
-        const result = await realTimeService.requestRide(rideData);
-        socketSuccess = result?.success || false;
-        console.log('Ride request sent successfully:', requestId);
-      } catch (socketError) {
-        console.log('Socket error (continuing with navigation):', socketError);
-      }
-      
-      // Navigate to waiting screen immediately
+      const response = await apiClient.post('/rides/book', ridePayload);
+
+      const rideId = response.data.rideId;
+      console.log('✅ Ride booked successfully! Ride ID:', rideId);
+
       navigation.navigate('RideWaiting', {
-        rideId: requestId,
+        rideId: rideId,
         rideData: {
           ...ride,
           price: finalPrice,
@@ -304,15 +284,15 @@ export default function RideConfirmationScreen() {
           userName: userName || user.name || 'Rider',
           userPhone: user.phone || '',
         },
-        isMock: !socketSuccess,
-        socketRequestId: requestId,
+        socketRequestId: rideId,
       });
 
     } catch (error) {
-      console.error('Ride request error:', error);
+      console.error('❌ Ride request error:', error.response?.data || error.message);
       Alert.alert(
-        'Error',
-        'Failed to request ride. Please check your connection and try again.'
+        'Booking Failed',
+        error.response?.data?.detail ||
+        'Could not reach server. Is the backend running on port 3000?'
       );
     } finally {
       setLoading(false);

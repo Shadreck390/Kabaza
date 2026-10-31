@@ -140,23 +140,24 @@ export default function ActiveRideScreen({ navigation, route }) {
     isMoving: false
   });
   
-  // Mock or real data
-  const rideData = currentRide || route.params?.request || {
-    id: 'ride_123',
-    passengerName: 'John Doe',
-    passengerRating: 4.8,
-    pickup: 'Area 3, Lilongwe',
-    pickupCoordinates: { latitude: -13.9626, longitude: 33.7741 },
-    destination: '6th Avenue, Lilongwe, Malawi',
-    destinationCoordinates: { latitude: -13.9632, longitude: 33.7750 },
-    distance: '3.2 km',
-    fare: 'MWK 1,200',
-    paymentMethod: 'cash',
-    passengerPhone: '+265888123456',
-    passengerId: 'pass_123',
-    estimatedDuration: 12, // minutes
-    vehicleType: 'kabaza',
-    specialRequests: '',
+  const routeRideData = route.params?.rideData || route.params?.request || {};
+  const rideData = currentRide || {
+    ...routeRideData,
+    id: routeRideData.id || route.params?.rideId || null,
+    numericId: routeRideData.numericId || route.params?.numericRideId || null,
+    passengerName: routeRideData.passengerName || routeRideData.riderName || route.params?.riderInfo?.userName || 'Passenger',
+    passengerRating: routeRideData.passengerRating || 4.5,
+    pickup: routeRideData.pickup || route.params?.pickup || 'Pickup',
+    pickupCoordinates: routeRideData.pickupCoordinates || route.params?.pickupCoords || { latitude: -13.9626, longitude: 33.7741 },
+    destination: routeRideData.destination || route.params?.destination || 'Destination',
+    destinationCoordinates: routeRideData.destinationCoordinates || route.params?.destinationCoords || { latitude: -13.9632, longitude: 33.7750 },
+    distance: routeRideData.distance || '0 km',
+    fare: routeRideData.formattedPrice || routeRideData.fare || routeRideData.price || 0,
+    paymentMethod: routeRideData.paymentMethod || route.params?.paymentMethod || 'cash',
+    passengerPhone: routeRideData.passengerPhone || route.params?.riderInfo?.userPhone || '',
+    passengerId: routeRideData.passengerId || route.params?.riderInfo?.userId || null,
+    estimatedDuration: routeRideData.estimatedDuration || 10,
+    vehicleType: routeRideData.vehicleType || 'kabaza',
   };
 
   // Initial coordinates
@@ -571,35 +572,33 @@ export default function ActiveRideScreen({ navigation, route }) {
     try {
       setIsLoading(true);
       
-      // Update status
       const newStatus = RIDE_STATUSES.ON_TRIP;
       setRideStatus(newStatus);
-      
-      // Send status update
+
+      const { apiClient } = await import('@src/services/api/client');
+      try {
+        await apiClient.put(`/rides/${rideData.id}/status`, { status: 'in_progress' });
+        console.log('✅ Ride marked as in_progress in PostgreSQL');
+      } catch (apiError) {
+        console.warn('Could not update ride status on backend:', apiError.message);
+      }
+
       await sendRideStatusUpdate(newStatus);
-      
-      // Log event
+
       await logRideEvent('passenger_picked_up', {
         rideId: rideData.id,
         timestamp: Date.now(),
         location: driverCoordinates,
         waitTime: elapsedTime
       });
-      
-      // Update location tracking config for trip
+
       await updateLocationTrackingConfig();
-      
-      // Show notification
       showNotification('Ride Started', 'Trip is now in progress. Drive safely!');
-      
-      // Vibration feedback
       Vibration.vibrate(100);
-      
-      setIsLoading(false);
-      
     } catch (error) {
       console.error('Error starting ride:', error);
       Alert.alert('Error', 'Failed to update ride status. Please try again.');
+    } finally {
       setIsLoading(false);
     }
   };
@@ -638,20 +637,26 @@ export default function ActiveRideScreen({ navigation, route }) {
     try {
       setIsLoading(true);
       
-      // Calculate final fare
       const finalFare = calculateFinalFare();
-      
-      // Update status
       setRideStatus(RIDE_STATUSES.COMPLETED);
-      
-      // Send completion via socket
+
+      const { apiClient } = await import('@src/services/api/client');
+      try {
+        await apiClient.put(`/rides/${rideData.id}/status`, {
+          status: 'completed',
+          final_fare: finalFare,
+        });
+        console.log('✅ Ride marked as completed in PostgreSQL');
+      } catch (apiError) {
+        console.warn('Could not complete ride on backend:', apiError.message);
+      }
+
       await sendRideStatusUpdate(RIDE_STATUSES.COMPLETED, { 
         fare: finalFare,
         rating: passengerRating,
         review: rideReview 
       });
-      
-      // Dispatch Redux action
+
       await dispatch(completeRideTrip({
         rideId: rideData.id,
         rating: passengerRating,
@@ -664,8 +669,7 @@ export default function ActiveRideScreen({ navigation, route }) {
         },
         analytics: rideAnalyticsRef.current
       })).unwrap();
-      
-      // Log completion
+
       await logRideEvent('ride_completed', {
         rideId: rideData.id,
         fare: finalFare,
@@ -674,11 +678,9 @@ export default function ActiveRideScreen({ navigation, route }) {
         rating: passengerRating,
         timestamp: Date.now()
       });
-      
-      // Cleanup
+
       await cleanupRide();
-      
-      // Navigate to completion screen
+
       navigation.replace('RideCompletion', {
         ride: { ...rideData, fare: finalFare },
         rating: passengerRating,
@@ -686,12 +688,10 @@ export default function ActiveRideScreen({ navigation, route }) {
         distanceTraveled,
         analytics: rideAnalyticsRef.current
       });
-      
-      setIsLoading(false);
-      
     } catch (error) {
       console.error('Error completing ride:', error);
       Alert.alert('Error', 'Failed to complete ride. Please try again.');
+    } finally {
       setIsLoading(false);
     }
   };
@@ -921,8 +921,11 @@ export default function ActiveRideScreen({ navigation, route }) {
   // ====================
 
   const calculateFinalFare = () => {
-    // Base fare from ride data
-    const baseFare = parseFloat(rideData.fare?.replace(/[^0-9.]/g, '') || 1200);
+    const fareValue = rideData.fare;
+    const parsedFare = typeof fareValue === 'number'
+      ? fareValue
+      : parseFloat(String(fareValue || '').replace(/[^0-9.]/g, ''));
+    const baseFare = Number.isFinite(parsedFare) ? parsedFare : 1200;
     
     // Calculate additional charges
     const additionalCharges = {

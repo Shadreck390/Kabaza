@@ -1,4 +1,5 @@
  // screens/auth/OtpVerificationScreen.js
+import AuthAPI from '../../src/services/api/authAPI';
 import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
@@ -191,46 +192,65 @@ export default function OtpVerificationScreen({ navigation, route }) {
       }),
     ]).start();
 
-    // Simulate verification (like your RiderHomeScreen)
-    setTimeout(async () => {
-      setLoading(false);
+    try {
+      const result = await AuthAPI.verifyOTP(phoneNumber, otpString);
 
-      // Save user data to storage
-      try {
-        const userData = {
-          phoneNumber: formatDisplayPhone(phoneNumber),
-          verified: true,
-          verifiedAt: new Date().toISOString(),
-          authMethod,
-          ...(socialUserInfo && { socialUserInfo }),
-          // Add rider-specific defaults
-          userType: 'rider',
-          profileCompleted: false,
-          createdAt: new Date().toISOString(),
-        };
+      if (!result.success) {
+        Alert.alert('Verification Failed', result.message || 'Invalid OTP');
+        return;
+      }
 
-        await saveUserData(userData);
-        await saveAuthToken(`rider_auth_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`);
+      const { data } = result;
+      const realToken = data?.access_token || data?.token;
+      const realUser = data?.user;
 
-        console.log('Rider user data saved successfully');
+      if (!realToken || !realUser) {
+        Alert.alert('Verification Failed', 'The server returned incomplete login information.');
+        return;
+      }
 
-        // Navigate to profile completion with animation
+      const requiresProfileCompletion =
+        data.requires_profile_completion ??
+        result.requiresProfileCompletion ??
+        data.requiresProfileCompletion;
+
+      await saveAuthToken(realToken);
+
+      await saveUserData({
+        id: realUser.id,
+        phoneNumber: realUser.phone,
+        name: realUser.name,
+        fullName: realUser.name,
+        role: realUser.role,
+        userType: realUser.role,
+        isVerified: realUser.is_verified,
+        profileCompleted: !requiresProfileCompletion,
+        authMethod,
+        ...(socialUserInfo && { socialUserInfo }),
+      });
+
+      console.log('✅ Real user logged in:', realUser.id);
+
+      if (requiresProfileCompletion) {
         navigation.navigate('ProfileCompletion', {
-          phoneNumber: formatDisplayPhone(phoneNumber),
+          phoneNumber: realUser.phone,
           socialUserInfo,
-          authMethod,
+          authMethod: authMethod || 'phone',
           verified: true,
         });
-
-      } catch (error) {
-        console.error('Error saving rider data:', error);
-        Alert.alert('Error', 'Failed to save user data. Please try again.');
+      } else {
+        navigation.navigate('RoleSelection');
       }
-    }, 2000);
+    } catch (error) {
+      console.error('OTP verify error:', error);
+      Alert.alert('Network Error', 'Could not reach server. Is the backend running?');
+    } finally {
+      setLoading(false);
+    }
   };
 
   // Enhanced resend with animations
-  const handleResendOtp = () => {
+  const handleResendOtp = async () => {
     if (!canResend) return;
 
     // Button animation
@@ -255,10 +275,19 @@ export default function OtpVerificationScreen({ navigation, route }) {
     inputRefs.current[0]?.focus();
 
     setLoading(true);
-    setTimeout(() => {
+    try {
+      const result = await AuthAPI.resendOTP(phoneNumber);
+
+      if (result.success) {
+        Alert.alert('Code Sent', `A new code has been sent to ${verificationInfo.displayText}`);
+      } else {
+        Alert.alert('Error', result.message || 'Could not resend code.');
+      }
+    } catch (error) {
+      Alert.alert('Network Error', 'Could not reach server.');
+    } finally {
       setLoading(false);
-      Alert.alert('Code Sent', `A new code has been sent to ${verificationInfo.displayText}`);
-    }, 1000);
+    }
   };
 
   const isOtpComplete = otp.every(digit => digit !== '');

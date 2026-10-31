@@ -43,30 +43,13 @@ const Loading = ({ message }) => (
   </View>
 );
 
-// Mock socket service
+// Placeholder socket service — real WebSocket will come later
 const socketService = {
   isConnected: false,
-  initialize: async () => {
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        socketService.isConnected = true;
-        resolve({ connected: true });
-      }, 500);
-    });
-  },
-  on: (event, callback) => {
-    console.log(`Listening to ${event}`);
-    // Mock event emitter
-    if (event === 'connection_change') {
-      setTimeout(() => callback({ status: 'connected' }), 1000);
-    }
-  },
-  off: (event, callback) => {
-    console.log(`Removed listener for ${event}`);
-  },
-  emit: (event, data) => {
-    console.log(`Emitting ${event}:`, data);
-  },
+  initialize: async () => ({ connected: false }),
+  on: () => {},
+  off: () => {},
+  emit: () => {},
 };
 
 const headerStyles = StyleSheet.create({
@@ -123,10 +106,10 @@ export default function EarningsScreen({ route, navigation }) {
   const [loading, setLoading] = useState(true);
   const [selectedPeriod, setSelectedPeriod] = useState('today');
   const [earningsData, setEarningsData] = useState({
-    today: { amount: 12500, rides: 8, hours: 6.5, date: new Date().toISOString().split('T')[0] },
-    week: { amount: 87500, rides: 56, hours: 42, startDate: '2024-01-15', endDate: '2024-01-21' },
-    month: { amount: 350000, rides: 224, hours: 168, month: 0, year: 2024 },
-    total: { amount: 1250000, rides: 800, hours: 600 }
+    today: { amount: 0, rides: 0, hours: 0 },
+    week: { amount: 0, rides: 0, hours: 0 },
+    month: { amount: 0, rides: 0, hours: 0 },
+    total: { amount: 0, rides: 0, hours: 0 },
   });
   
   const [liveUpdates, setLiveUpdates] = useState({
@@ -138,19 +121,13 @@ export default function EarningsScreen({ route, navigation }) {
     instantNotifications: true
   });
   
-  const [detailedEarnings, setDetailedEarnings] = useState([
-    { id: 1, type: 'ride', amount: 850, time: '10:45 AM', passengerName: 'Alice M.', status: 'completed', timestamp: new Date().toISOString() },
-    { id: 2, type: 'tip', amount: 500, time: '11:20 AM', passengerName: 'Bob K.', status: 'completed', timestamp: new Date().toISOString() },
-    { id: 3, type: 'ride', amount: 1200, time: '2:15 PM', passengerName: 'Charlie L.', status: 'completed', timestamp: new Date().toISOString() },
-    { id: 4, type: 'bonus', amount: 1000, time: '3:30 PM', description: 'Weekly completion bonus', status: 'completed', timestamp: new Date().toISOString() },
-    { id: 5, type: 'ride', amount: 950, time: '4:45 PM', passengerName: 'Diana M.', status: 'completed', timestamp: new Date().toISOString() },
-  ]);
+  const [detailedEarnings, setDetailedEarnings] = useState([]);
   
   const [realTimeStats, setRealTimeStats] = useState({
-    currentSessionEarnings: 3200,
-    onlineSince: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(), // 2 hours ago
+    currentSessionEarnings: 0,
+    onlineSince: null,
     currentRide: null,
-    earningsPerHour: 1600
+    earningsPerHour: 0
   });
   
   const [animatedValue] = useState(new Animated.Value(0));
@@ -184,35 +161,10 @@ export default function EarningsScreen({ route, navigation }) {
     };
   }, []);
 
-  // Handle period change
-  useEffect(() => {
-    if (selectedPeriod && earningsData[selectedPeriod]) {
-      fetchDetailedEarnings(selectedPeriod);
-    }
-  }, [selectedPeriod]);
-
   const initializeRealTimeEarnings = async () => {
     try {
-      // Load cached earnings
-      await loadCachedEarnings();
-      
-      // Initialize socket connection for real-time earnings
-      if (!socketService.isConnected) {
-        await socketService.initialize();
-      }
-      
-      // Set up socket listeners
-      setupSocketListeners();
-      
-      // Start real-time updates
-      startRealTimeUpdates();
-      
-      // Fetch fresh data from API
       await fetchEarningsData();
-      
-      // Start earnings counter animation
       animateCounter();
-      
     } catch (error) {
       console.error('Earnings initialization error:', error);
       setLiveUpdates(prev => ({ ...prev, connectionStatus: 'error' }));
@@ -517,104 +469,60 @@ export default function EarningsScreen({ route, navigation }) {
 
   const fetchEarningsData = async () => {
     try {
-      const userData = await AsyncStorage.getItem('user_data');
-      if (!userData) {
-        // Use mock data for development
-        const mockData = {
-          today: { amount: 12500, rides: 8, hours: 6.5 },
-          week: { amount: 87500, rides: 56, hours: 42 },
-          month: { amount: 350000, rides: 224, hours: 168 },
-          total: { amount: 1250000, rides: 800, hours: 600 }
-        };
-        
-        setEarningsData(mockData);
-        setLiveUpdates(prev => ({
-          ...prev,
-          connectionStatus: 'connected',
-          lastUpdate: new Date().toISOString()
-        }));
-        setLoading(false);
-        setRefreshing(false);
-        return;
-      }
-      
-      const parsedData = JSON.parse(userData);
-      const driverId = parsedData.id || parsedData._id;
-      const token = await AsyncStorage.getItem('auth_token');
-      
-      // For development, use mock data
-      const mockResponse = {
-        today: { amount: 12500, rides: 8, hours: 6.5 },
-        week: { amount: 87500, rides: 56, hours: 42 },
-        month: { amount: 350000, rides: 224, hours: 168 },
-        total: { amount: 1250000, rides: 800, hours: 600 },
-        recentEarnings: detailedEarnings,
-        currentSession: {
-          earnings: 3200,
-          onlineSince: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
-          earningsPerHour: 1600
-        }
-      };
-      
-      // Update earnings data
+      const { apiClient } = await import('@src/services/api/client');
+      const response = await apiClient.get('/rides/earnings');
+      const data = response.data;
+
       setEarningsData({
-        today: mockResponse.today,
-        week: mockResponse.week,
-        month: mockResponse.month,
-        total: mockResponse.total
+        today: {
+          amount: data.today.amount,
+          rides: data.today.rides,
+          hours: data.today.hours,
+        },
+        week: {
+          amount: data.week.amount,
+          rides: data.week.rides,
+          hours: data.week.hours,
+        },
+        month: {
+          amount: data.month.amount,
+          rides: data.month.rides,
+          hours: data.month.hours,
+        },
+        total: {
+          amount: data.total.amount,
+          rides: data.total.rides,
+          hours: data.total.hours,
+        },
       });
-      
-      // Update detailed earnings
-      if (mockResponse.recentEarnings) {
-        setDetailedEarnings(mockResponse.recentEarnings);
-      }
-      
-      // Update real-time stats
-      if (mockResponse.currentSession) {
-        setRealTimeStats(prev => ({
-          ...prev,
-          currentSessionEarnings: mockResponse.currentSession.earnings || 0,
-          onlineSince: mockResponse.currentSession.onlineSince,
-          earningsPerHour: mockResponse.currentSession.earningsPerHour || 0
-        }));
-      }
-      
-      // Cache the data
-      cacheEarningsData();
-      
-      // Update connection status
+
+      setDetailedEarnings(
+        (data.recent_earnings || []).map(earning => ({
+          id: earning.id,
+          type: earning.type,
+          amount: earning.amount,
+          time: earning.time,
+          passengerName: earning.passengerName,
+          status: earning.status,
+          timestamp: new Date().toISOString(),
+        }))
+      );
+
       setLiveUpdates(prev => ({
         ...prev,
         connectionStatus: 'connected',
-        lastUpdate: new Date().toISOString()
+        lastUpdate: new Date().toISOString(),
       }));
-      
+      console.log('✅ Real earnings loaded:', data);
     } catch (error) {
-      console.error('Error fetching earnings:', error);
-      
-      // Use cached data if available
-      if (earningsData.total.amount === 0) {
-        await loadCachedEarnings();
-      }
+      console.error('❌ Earnings fetch failed:', error.message);
+      Alert.alert(
+        'Could Not Load Earnings',
+        error.response?.data?.detail || 'Please check your connection.',
+      );
     } finally {
       setLoading(false);
       setRefreshing(false);
-    }
-  };
-
-  const fetchDetailedEarnings = async (period) => {
-    try {
-      // For development, return mock data
-      const mockEarnings = [
-        { id: 1, type: 'ride', amount: 850, time: '10:45 AM', passengerName: 'Alice M.' },
-        { id: 2, type: 'tip', amount: 500, time: '11:20 AM', passengerName: 'Bob K.' },
-        { id: 3, type: 'ride', amount: 1200, time: '2:15 PM', passengerName: 'Charlie L.' },
-      ];
-      
-      setDetailedEarnings(mockEarnings);
-      
-    } catch (error) {
-      console.error('Error fetching detailed earnings:', error);
     }
   };
 
@@ -627,14 +535,14 @@ export default function EarningsScreen({ route, navigation }) {
     });
   };
 
-  const refreshEarningsData = () => {
+  const refreshEarningsData = async () => {
     setRefreshing(true);
-    fetchEarningsData();
+    await fetchEarningsData();
   };
 
-  const onRefresh = () => {
+  const onRefresh = async () => {
     setRefreshing(true);
-    fetchEarningsData();
+    await fetchEarningsData();
   };
 
   const animateCounter = () => {

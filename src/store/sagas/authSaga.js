@@ -19,81 +19,23 @@ import {
   resetPasswordFailure,
 } from '@store/slices/authSlice';
 
-// Mock API service - replace with your actual API calls
+// Auth service — the real auth happens in PhoneOrGoogleScreen via AuthAPI
+// This saga is here for future Redux-based auth flows (Phase 5)
 const AuthService = {
-  login: async (email, password) => {
-    // Replace with actual API call
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        resolve({
-          user: {
-            id: '1',
-            email,
-            name: 'John Doe',
-            phone: '+265881234567',
-            role: 'user',
-            avatar: null,
-            isVerified: true,
-          },
-          token: 'mock-jwt-token',
-          refreshToken: 'mock-refresh-token',
-        });
-      }, 1000);
-    });
+  login: async () => {
+    throw new Error('Use AuthAPI.requestOTP via PhoneOrGoogleScreen');
   },
-  
-  register: async (userData) => {
-    // Replace with actual API call
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        resolve({
-          user: {
-            id: '1',
-            ...userData,
-            role: 'user',
-            isVerified: false,
-          },
-          token: 'mock-jwt-token',
-          message: 'Registration successful. Please verify your phone.',
-        });
-      }, 1000);
-    });
+  register: async () => {
+    throw new Error('Use AuthAPI.requestOTP via PhoneOrGoogleScreen');
   },
-  
-  verifyPhone: async (phone, code) => {
-    // Replace with actual API call
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        resolve({
-          success: true,
-          message: 'Phone verified successfully',
-        });
-      }, 1000);
-    });
+  verifyPhone: async () => {
+    throw new Error('Use AuthAPI.verifyOTP via OtpVerificationScreen');
   },
-  
-  resetPassword: async (email, newPassword) => {
-    // Replace with actual API call
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        resolve({
-          success: true,
-          message: 'Password reset successful',
-        });
-      }, 1000);
-    });
+  resetPassword: async () => {
+    throw new Error('Not implemented');
   },
-  
-  updateProfile: async (userId, profileData) => {
-    // Replace with actual API call
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        resolve({
-          user: profileData,
-          message: 'Profile updated successfully',
-        });
-      }, 1000);
-    });
+  updateProfile: async () => {
+    throw new Error('Not implemented');
   },
 };
 

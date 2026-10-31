@@ -15,7 +15,6 @@ import {
 } from 'react-native';
 import { MaterialIconFallback as MaterialIcon, MaterialCommunityIconFallback as MaterialCommunityIcon } from '@src/utils/iconUtils';
 import { useNavigation } from '@react-navigation/native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const { width, height } = Dimensions.get('window');
 
@@ -40,145 +39,29 @@ export default function TransactionHistory() {
   const loadTransactions = async () => {
     try {
       setLoading(true);
-      
-      const savedTransactions = await AsyncStorage.getItem('wallet_transactions');
-      if (savedTransactions) {
-        const parsed = JSON.parse(savedTransactions);
-        setTransactions(parsed);
-      } else {
-        // Load mock data
-        const mockTransactions = [
-          // Recent transactions
-          {
-            id: '1',
-            type: 'credit',
-            amount: 5000,
-            description: 'Mobile Money Top-up',
-            status: 'completed',
-            timestamp: new Date(Date.now() - 2 * 3600000).toISOString(),
-            icon: 'smartphone',
-            color: '#22C55E',
-            reference: 'TXN-001',
-            category: 'topup',
-          },
-          {
-            id: '2',
-            type: 'debit',
-            amount: 850,
-            description: 'Ride Payment - #RIDE-001',
-            status: 'completed',
-            timestamp: new Date(Date.now() - 24 * 3600000).toISOString(),
-            icon: 'directions-car',
-            color: '#EF4444',
-            reference: 'RIDE-001',
-            category: 'ride',
-          },
-          {
-            id: '3',
-            type: 'credit',
-            amount: 500,
-            description: 'Referral Bonus - John Doe',
-            status: 'completed',
-            timestamp: new Date(Date.now() - 3 * 24 * 3600000).toISOString(),
-            icon: 'people',
-            color: '#22C55E',
-            reference: 'REF-001',
-            category: 'bonus',
-          },
-          {
-            id: '4',
-            type: 'debit',
-            amount: 1200,
-            description: 'Ride Payment - #RIDE-002',
-            status: 'completed',
-            timestamp: new Date(Date.now() - 5 * 24 * 3600000).toISOString(),
-            icon: 'directions-car',
-            color: '#EF4444',
-            reference: 'RIDE-002',
-            category: 'ride',
-          },
-          {
-            id: '5',
-            type: 'credit',
-            amount: 2500,
-            description: 'Promotional Credit',
-            status: 'completed',
-            timestamp: new Date(Date.now() - 7 * 24 * 3600000).toISOString(),
-            icon: 'local-offer',
-            color: '#22C55E',
-            reference: 'PROMO-001',
-            category: 'promotion',
-          },
-          // Older transactions
-          {
-            id: '6',
-            type: 'debit',
-            amount: 1500,
-            description: 'Ride Payment - #RIDE-003',
-            status: 'completed',
-            timestamp: new Date(Date.now() - 10 * 24 * 3600000).toISOString(),
-            icon: 'directions-car',
-            color: '#EF4444',
-            reference: 'RIDE-003',
-            category: 'ride',
-          },
-          {
-            id: '7',
-            type: 'credit',
-            amount: 10000,
-            description: 'Bank Transfer',
-            status: 'completed',
-            timestamp: new Date(Date.now() - 15 * 24 * 3600000).toISOString(),
-            icon: 'account-balance',
-            color: '#22C55E',
-            reference: 'BANK-001',
-            category: 'transfer',
-          },
-          {
-            id: '8',
-            type: 'debit',
-            amount: 750,
-            description: 'Ride Payment - #RIDE-004',
-            status: 'pending',
-            timestamp: new Date(Date.now() - 1 * 3600000).toISOString(),
-            icon: 'directions-car',
-            color: '#F59E0B',
-            reference: 'RIDE-004',
-            category: 'ride',
-          },
-          {
-            id: '9',
-            type: 'credit',
-            amount: 1500,
-            description: 'Refund - #RIDE-002',
-            status: 'completed',
-            timestamp: new Date(Date.now() - 4 * 24 * 3600000).toISOString(),
-            icon: 'refresh',
-            color: '#22C55E',
-            reference: 'REFUND-001',
-            category: 'refund',
-          },
-          {
-            id: '10',
-            type: 'debit',
-            amount: 2000,
-            description: 'Airport Surcharge',
-            status: 'completed',
-            timestamp: new Date(Date.now() - 8 * 24 * 3600000).toISOString(),
-            icon: 'airplanemode-active',
-            color: '#EF4444',
-            reference: 'SUR-001',
-            category: 'fee',
-          },
-        ];
-        setTransactions(mockTransactions);
-        await AsyncStorage.setItem('wallet_transactions', JSON.stringify(mockTransactions));
-      }
-      
-      setLoading(false);
-      setRefreshing(false);
+
+      const { apiClient } = await import('@src/services/api/client');
+      const response = await apiClient.get('/wallet');
+      const data = response.data;
+
+      const formatted = (data.transactions || []).map(tx => ({
+        id: String(tx.id),
+        type: tx.type,
+        amount: tx.amount,
+        description: tx.description,
+        status: tx.status,
+        timestamp: tx.timestamp,
+        icon: tx.type === 'credit' ? 'arrow-downward' : 'directions-car',
+        color: tx.type === 'credit' ? '#10B981' : '#EF4444',
+        reference: `TXN-${tx.id}`,
+        category: tx.type === 'credit' ? 'topup' : 'ride',
+      }));
+
+      setTransactions(formatted);
+      console.log(`✅ Loaded ${formatted.length} transactions`);
     } catch (error) {
-      console.error('Error loading transactions:', error);
+      console.error('Error loading transactions:', error.message);
+    } finally {
       setLoading(false);
       setRefreshing(false);
     }

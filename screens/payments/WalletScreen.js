@@ -16,21 +16,20 @@ import {
 } from 'react-native';
 import { MaterialIconFallback as MaterialIcon, MaterialCommunityIconFallback as MaterialCommunityIcon } from '@src/utils/iconUtils';
 import { useNavigation } from '@react-navigation/native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const { width, height } = Dimensions.get('window');
 
 export default function WalletScreen() {
   const navigation = useNavigation();
   const [walletData, setWalletData] = useState({
-    balance: 12500,
-    pending: 2500,
-    totalEarned: 50000,
+    balance: 0,
+    pending: 0,
+    totalEarned: 0,
     currency: 'MWK',
     isDriver: false,
   });
   const [transactions, setTransactions] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [showAddMoneyModal, setShowAddMoneyModal] = useState(false);
   const [addAmount, setAddAmount] = useState('');
@@ -43,78 +42,23 @@ export default function WalletScreen() {
   const loadWalletData = async () => {
     try {
       setLoading(true);
-      
-      // Load wallet data from AsyncStorage
-      const savedWallet = await AsyncStorage.getItem('wallet_data');
-      if (savedWallet) {
-        setWalletData(JSON.parse(savedWallet));
-      }
-      
-      // Load transactions
-      const savedTransactions = await AsyncStorage.getItem('wallet_transactions');
-      if (savedTransactions) {
-        setTransactions(JSON.parse(savedTransactions));
-      } else {
-        // Mock transactions
-        const mockTransactions = [
-          {
-            id: '1',
-            type: 'credit',
-            amount: 5000,
-            description: 'Mobile Money Top-up',
-            status: 'completed',
-            timestamp: new Date(Date.now() - 2 * 3600000).toISOString(),
-            icon: 'smartphone',
-            color: '#22C55E',
-          },
-          {
-            id: '2',
-            type: 'debit',
-            amount: 850,
-            description: 'Ride Payment - #RIDE-001',
-            status: 'completed',
-            timestamp: new Date(Date.now() - 24 * 3600000).toISOString(),
-            icon: 'directions-car',
-            color: '#EF4444',
-          },
-          {
-            id: '3',
-            type: 'credit',
-            amount: 500,
-            description: 'Referral Bonus',
-            status: 'completed',
-            timestamp: new Date(Date.now() - 3 * 24 * 3600000).toISOString(),
-            icon: 'people',
-            color: '#22C55E',
-          },
-          {
-            id: '4',
-            type: 'debit',
-            amount: 1200,
-            description: 'Ride Payment - #RIDE-002',
-            status: 'completed',
-            timestamp: new Date(Date.now() - 5 * 24 * 3600000).toISOString(),
-            icon: 'directions-car',
-            color: '#EF4444',
-          },
-          {
-            id: '5',
-            type: 'credit',
-            amount: 2500,
-            description: 'Promotional Credit',
-            status: 'completed',
-            timestamp: new Date(Date.now() - 7 * 24 * 3600000).toISOString(),
-            icon: 'local-offer',
-            color: '#22C55E',
-          },
-        ];
-        setTransactions(mockTransactions);
-      }
-      
-      setLoading(false);
-      setRefreshing(false);
+      const { apiClient } = await import('@src/services/api/client');
+      const response = await apiClient.get('/wallet');
+      const data = response.data;
+
+      setWalletData({
+        balance: data.balance,
+        pending: data.pending || 0,
+        totalEarned: data.total_earned || 0,
+        currency: data.currency || 'MWK',
+        isDriver: false,
+      });
+
+      setTransactions(data.transactions || []);
+      console.log('✅ Wallet loaded:', data.balance);
     } catch (error) {
-      console.error('Error loading wallet data:', error);
+      console.error('❌ Wallet fetch error:', error.message);
+    } finally {
       setLoading(false);
       setRefreshing(false);
     }
@@ -149,53 +93,22 @@ export default function WalletScreen() {
   };
 
   const handleAddMoneySubmit = async () => {
-    if (!addAmount || parseFloat(addAmount) <= 0) {
+    const amount = Number(addAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
       Alert.alert('Error', 'Please enter a valid amount');
       return;
     }
-
-    const amount = parseFloat(addAmount);
     
     try {
-      // Simulate API call
       setLoading(true);
-      await new Promise(resolve => setTimeout(resolve, 1500));
-      
-      // Update wallet balance
-      const updatedWallet = {
-        ...walletData,
-        balance: walletData.balance + amount,
-      };
-      
-      // Add transaction
-      const newTransaction = {
-        id: Date.now().toString(),
-        type: 'credit',
-        amount: amount,
-        description: 'Wallet Top-up',
-        status: 'completed',
-        timestamp: new Date().toISOString(),
-        icon: 'account-balance-wallet',
-        color: '#22C55E',
-      };
-      
-      const updatedTransactions = [newTransaction, ...transactions];
-      
-      // Save to AsyncStorage
-      await AsyncStorage.setItem('wallet_data', JSON.stringify(updatedWallet));
-      await AsyncStorage.setItem('wallet_transactions', JSON.stringify(updatedTransactions));
-      
-      // Update state
-      setWalletData(updatedWallet);
-      setTransactions(updatedTransactions);
+      const { apiClient } = await import('@src/services/api/client');
+      await apiClient.post('/wallet/topup', { amount });
+
+      await loadWalletData();
       setShowAddMoneyModal(false);
       setAddAmount('');
-      
-      Alert.alert(
-        'Success',
-        `MK ${amount.toLocaleString()} added to your wallet`,
-        [{ text: 'OK' }]
-      );
+
+      Alert.alert('Success', `MK ${amount.toLocaleString()} added to your wallet`);
     } catch (error) {
       console.error('Error adding money:', error);
       Alert.alert('Error', 'Failed to add money. Please try again.');

@@ -54,7 +54,6 @@ import DriverCard from '@components/DriverCard';
 import MapComponent from '@components/MapComponent';
 
 // FIXED SERVICE IMPORTS:
-import { fetchNearbyRides } from '@services/api/rideAPI';
 import Geolocation from 'react-native-geolocation-service';
 import { getUserData, storeUserData } from '@src/utils/userStorage';
 import Icon from 'react-native-vector-icons/FontAwesome';
@@ -581,16 +580,35 @@ export default function DriverHomeScreen({ route, navigation }) {
   // RIDE MANAGEMENT
   // ============================================================================
 
-  const fetchNearbyRidesData = async (location = currentLocation) => {
-    if (!isConnected || !location) return;
-    
+  const fetchNearbyRidesData = useCallback(async () => {
+    if (!isConnected) return;
+
     try {
-      const rides = await fetchNearbyRides(location.latitude, location.longitude, 5);
-      handleNewRideRequests(rides);
+      const response = await apiClient.get('/rides/available');
+      const rides = response.data.rides || [];
+
+      const enrichedRides = rides.map(ride => ({
+        id: ride.ride_id,
+        numericId: ride.id,
+        riderName: ride.rider_name,
+        destination: ride.destination?.address || 'Unknown',
+        pickup: ride.pickup_location?.address || 'Unknown',
+        fare: ride.fare || 0,
+        distance: ride.distance_km || 0,
+        type: 'ride_request',
+        timestamp: Date.now(),
+        estimatedTime: calculateEstimatedTime(ride.distance_km || 5),
+        displayDistance: formatDistance(ride.distance_km || 5),
+        rawPickup: ride.pickup_location,
+        rawDestination: ride.destination,
+      }));
+
+      setNearbyRides(enrichedRides);
+      console.log(`✅ Fetched ${enrichedRides.length} available rides`);
     } catch (error) {
-      console.error('Error fetching rides:', error);
+      console.error('Error fetching available rides:', error.response?.data || error.message);
     }
-  };
+  }, [isConnected]);
 
   const checkActiveRide = async (driverId) => {
     try {
@@ -972,6 +990,16 @@ export default function DriverHomeScreen({ route, navigation }) {
     };
   }, []);
 
+  useEffect(() => {
+    if (!isOnline || !isConnected) return undefined;
+
+    const pollInterval = setInterval(() => {
+      fetchNearbyRidesData();
+    }, 10000);
+
+    return () => clearInterval(pollInterval);
+  }, [isOnline, isConnected, fetchNearbyRidesData]);
+
   const handleAppStateChange = (nextAppState) => {
     if (appState.match(/inactive|background/) && nextAppState === 'active') {
       // App came to foreground
@@ -1167,18 +1195,31 @@ export default function DriverHomeScreen({ route, navigation }) {
           text: 'Reject',
           style: 'destructive',
           onPress: () => {
-            realTimeService.rejectRide(ride.id, driverId);
             setNearbyRides(prev => prev.filter(r => r.id !== ride.id));
           }
         },
         {
           text: 'Accept',
-          onPress: () => {
-            realTimeService.acceptRide(ride.id, driverId);
-            setActiveRide(ride);
-            setDriverStatus('busy');
-            setNearbyRides(prev => prev.filter(r => r.id !== ride.id));
-            navigation.navigate('RideRequest', { rideId: ride.id });
+          onPress: async () => {
+            try {
+              const response = await apiClient.post(`/rides/${ride.id}/accept`);
+              console.log('✅ Ride accepted:', response.data);
+
+              setActiveRide(ride);
+              setDriverStatus('on_trip');
+              setNearbyRides(prev => prev.filter(r => r.id !== ride.id));
+              navigation.navigate('ActiveRide', {
+                rideId: ride.id,
+                numericRideId: ride.numericId,
+                rideData: ride,
+              });
+            } catch (error) {
+              console.error('❌ Accept failed:', error.response?.data || error.message);
+              Alert.alert(
+                'Could not accept ride',
+                error.response?.data?.detail || 'Please try again.'
+              );
+            }
           }
         }
       ]

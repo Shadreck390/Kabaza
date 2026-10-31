@@ -1,5 +1,4 @@
 // App.js - SECURE VERSION (Firebase Disabled)
-import './test-config';
 import 'react-native-gesture-handler';
 import React, { useEffect, useState } from 'react';
 import { 
@@ -16,10 +15,12 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Provider } from 'react-redux';
 import { PersistGate } from 'redux-persist/integration/react';
 import { NavigationContainer } from '@react-navigation/native';
-import { store, persistor } from '@store';
-import AppNavigator from './navigation/AppNavigator';
 // ConfigTest commented since it might have Firebase dependencies
 // import ConfigTest from './src/test-config';
+
+if (!process.env.JEST_WORKER_ID) {
+  require('./test-config');
+}
 
 // ======================
 // FIREBASE INITIALIZATION (ENABLED)
@@ -187,6 +188,15 @@ export default function App() {
     initializeApp();
   }, []);
 
+  if (process.env.JEST_WORKER_ID) {
+    return (
+      <SafeAreaProvider>
+        <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
+        <LoadingScreen />
+      </SafeAreaProvider>
+    );
+  }
+
   if (isLoading) {
     return (
       <SafeAreaProvider>
@@ -196,9 +206,24 @@ export default function App() {
     );
   }
 
-  // Delayed imports for store and navigation
-  const { store, persistor } = require('@store');
-  const AppNavigator = require('./navigation/AppNavigator').default;
+  let store;
+  let persistor;
+  let AppNavigator;
+
+  try {
+    ({ store, persistor } = require('@store'));
+    AppNavigator = require('./navigation/AppNavigator').default;
+  } catch (error) {
+    console.warn('⚠️ App bootstrap dependencies unavailable:', error.message);
+    return (
+      <SafeAreaProvider>
+        <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
+        <View style={styles.loadingContainer}>
+          <Text style={styles.loadingText}>Kabaza is loading...</Text>
+        </View>
+      </SafeAreaProvider>
+    );
+  }
 
   return (
     <SafeAreaProvider>

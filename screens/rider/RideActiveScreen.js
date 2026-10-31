@@ -25,9 +25,10 @@ import { MaterialIconFallback as MaterialIcon } from '@src/utils/iconUtils';
 import LinearGradient from 'react-native-linear-gradient';
 import { getUserData } from '@utils/userStorage';
 import { useRoute, useNavigation } from '@react-navigation/native';
+import Config from 'react-native-config';
 
 const { width, height } = Dimensions.get('window');
-const GOOGLE_MAPS_APIKEY = 'AIzaSyAft39RTF1LB_GTSYqy-I2tswzakC4fT3Q'; // Replace with your actual API key
+const GOOGLE_MAPS_APIKEY = Config.GOOGLE_MAPS_API_KEY || '';
 
 export default function RideActiveScreen() {
   const navigation = useNavigation();
@@ -78,12 +79,12 @@ export default function RideActiveScreen() {
   
   // Driver data
   const [driver, setDriver] = useState(driverData || {
-    name: 'John Banda',
-    phone: '+265 88 123 4567',
-    vehicle: rideData?.vehicleType === 'bike' ? 'Honda CG 125' : 'Toyota Corolla',
-    plate: 'LL 2345 A',
-    rating: 4.8,
-    trips: 1247,
+    name: 'Driver Assigned',
+    phone: '',
+    vehicle: rideData?.vehicleType || 'Vehicle',
+    plate: '',
+    rating: 0,
+    trips: 0,
     photo: null,
   });
   
