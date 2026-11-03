@@ -61,7 +61,7 @@ export const useAuth = () => {
       dispatch({ type: authActions.LOGIN_REQUEST });
       
       // Call API
-      const response = await apiClient.post('/auth/login', { phone, otp });
+      const response = await apiClient.post('/auth/send-otp', { phone });
       const { user, token, refreshToken } = response.data;
       
       // Store tokens

@@ -73,7 +73,7 @@ class AuthAPI {
     try {
       console.log('📱 Requesting OTP for:', phone);
       
-      const response = await apiClient.post('/auth/request-otp', { phone });
+      const response = await apiClient.post('/auth/send-otp', { phone });
       
       console.log('✅ OTP requested successfully');
       return {
@@ -101,7 +101,8 @@ class AuthAPI {
       
       const responseData = response.data;
       const token = responseData.access_token || responseData.token;
-      const { refreshToken, user } = responseData;
+      const refreshToken = responseData.refresh_token || responseData.refreshToken;
+      const { user } = responseData;
       const requiresProfileCompletion =
         responseData.requires_profile_completion ?? responseData.requiresProfileCompletion;
 
@@ -353,11 +354,13 @@ class AuthAPI {
       await AsyncStorage.multiRemove([
         'auth_token',
         'refresh_token',
+        '@kabaza_auth_token',
         'user_data',
         'fcm_token',
         'ride_history',
         'driver_stats'
       ]);
+      apiClient.setAuthToken(null);
       
       console.log('✅ Logout successful');
       return {
@@ -366,7 +369,8 @@ class AuthAPI {
       };
     } catch (error) {
       console.error('❌ Logout failed:', error);
-      await AsyncStorage.multiRemove(['auth_token', 'refresh_token', 'user_data']);
+      await AsyncStorage.multiRemove(['auth_token', 'refresh_token', '@kabaza_auth_token', 'user_data']);
+      apiClient.setAuthToken(null);
       return {
         success: true,
         message: 'Logged out locally'

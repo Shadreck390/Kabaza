@@ -3,7 +3,7 @@ import io from 'socket.io-client';
 import { Alert, Platform } from 'react-native';
 
 const SOCKET_CONFIG = {
-  SOCKET_URL: 'http://192.168.8.2:3000', // Your PC backend socket
+  SOCKET_URL: 'http://10.132.28.190:3000', // Your PC backend socket
   RECONNECTION_ATTEMPTS: 3,
   RECONNECTION_DELAY: 1000,
   RECONNECTION_DELAY_MAX: 5000,

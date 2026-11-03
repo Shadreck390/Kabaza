@@ -70,9 +70,9 @@ export default function RideConfirmationScreen() {
   const connectionPulse = useRef(new Animated.Value(1)).current;
 
   // Calculate prices
-  const basePrice = ride?.basePrice || 0;
+  const rideFare = ride?.price ?? ride?.basePrice ?? 0;
   const surgeMultiplier = ride?.surgeMultiplier || 1.0;
-  const surgePrice = basePrice * surgeMultiplier;
+  const surgePrice = rideFare * surgeMultiplier;
   const discountedPrice = usePromo ? Math.round(surgePrice * 0.8) : Math.round(surgePrice);
   const finalPrice = discountedPrice;
 
@@ -137,68 +137,6 @@ export default function RideConfirmationScreen() {
     };
   }, [connectionStatus]);
 
-  // Handle scheduled ride confirmation
-  const handleConfirmScheduledRide = async () => {
-    setLoading(true);
-    
-    try {
-      // Prepare scheduled ride data
-      const scheduledRideData = {
-        ...ride,
-        pickupLocation: {
-          address: pickupLocation,
-          coordinates: safePickupCoords
-        },
-        destination: {
-          address: destinationAddress || destination,
-          coordinates: safeDestCoords
-        },
-        paymentMethod: paymentMethod || 'cash',
-        promoCode: usePromo ? 'PROMO20' : null,
-        scheduleDetails: scheduleDetails,
-        scheduledFor: scheduleDetails?.date && scheduleDetails?.time 
-          ? new Date(
-              scheduleDetails.date.getFullYear(),
-              scheduleDetails.date.getMonth(),
-              scheduleDetails.date.getDate(),
-              scheduleDetails.time.getHours(),
-              scheduleDetails.time.getMinutes()
-            ).toISOString()
-          : null,
-        recurring: scheduleDetails?.recurring || 'none',
-        recurringDays: scheduleDetails?.selectedDays || [],
-        status: 'scheduled',
-      };
-      
-      // Dispatch of scheduleRide thunk from Redux
-      // You'll need to import useDispatch and scheduleRide action
-      // const dispatch = useDispatch();
-      // const result = await dispatch(scheduleRide(scheduledRideData)).unwrap();
-      
-      // Show success message
-      Alert.alert(
-        'Ride Scheduled! 🗓️',
-        `Your ride has been scheduled for ${formatDate(scheduleDetails.date)} at ${formatTime(scheduleDetails.time)}.\n\nWe'll remind you before the ride.`,
-        [
-          { 
-            text: 'View Scheduled Rides', 
-            onPress: () => navigation.navigate('ScheduledRides') 
-          },
-          { 
-            text: 'Back to Home', 
-            onPress: () => navigation.navigate('RiderHome') 
-          }
-        ]
-      );
-      
-    } catch (error) {
-      console.error('Failed to schedule ride:', error);
-      Alert.alert('Error', 'Failed to schedule ride. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   // Helper to format date
   const formatDate = (date) => {
     return date.toLocaleDateString('en-MW', {
@@ -238,10 +176,26 @@ export default function RideConfirmationScreen() {
       return;
     }
 
+    if (isScheduled && (!scheduleDetails?.date || !scheduleDetails?.time)) {
+      Alert.alert('Invalid Schedule', 'Please select a date and time for your ride.');
+      return;
+    }
+
     try {
       setLoading(true);
 
-      // Build the payload to match the Python backend.
+      let scheduledFor = null;
+      if (isScheduled) {
+        const scheduledDate = new Date(
+          scheduleDetails.date.getFullYear(),
+          scheduleDetails.date.getMonth(),
+          scheduleDetails.date.getDate(),
+          scheduleDetails.time.getHours(),
+          scheduleDetails.time.getMinutes()
+        );
+        scheduledFor = scheduledDate.toISOString();
+      }
+
       const ridePayload = {
         pickup_location: {
           address: pickupLocation || 'Your Location',
@@ -255,6 +209,8 @@ export default function RideConfirmationScreen() {
         distance_km: ride.distance || 0,
         duration_minutes: 10,
         payment_method: paymentMethod || 'cash',
+        is_scheduled: Boolean(isScheduled),
+        scheduled_for: scheduledFor,
       };
 
       console.log('🚕 Sending ride request:', ridePayload);
@@ -264,28 +220,38 @@ export default function RideConfirmationScreen() {
       const rideId = response.data.rideId;
       console.log('✅ Ride booked successfully! Ride ID:', rideId);
 
-      navigation.navigate('RideWaiting', {
-        rideId: rideId,
-        rideData: {
-          ...ride,
-          price: finalPrice,
-          formattedPrice: formatMK(finalPrice),
-          estimatedTime: estimatedArrival,
-          distance: ride.distance,
-          surgeMultiplier: surgeMultiplier,
-        },
-        pickup: pickupLocation || 'Your Location',
-        pickupCoords: safePickupCoords, 
-        destination: destinationAddress || destination,
-        destinationCoords: safeDestCoords,
-        paymentMethod: paymentMethod || 'cash',
-        riderInfo: {
-          userId: userId || user.id,
-          userName: userName || user.name || 'Rider',
-          userPhone: user.phone || '',
-        },
-        socketRequestId: rideId,
-      });
+      if (isScheduled) {
+        Alert.alert(
+          'Ride Scheduled!',
+          `Your ride has been scheduled for ${formatDate(scheduleDetails.date)} at ${formatTime(scheduleDetails.time)}.`,
+          [
+            { text: 'OK', onPress: () => navigation.navigate('RiderHome') },
+          ]
+        );
+      } else {
+        navigation.navigate('RideWaiting', {
+          rideId: rideId,
+          rideData: {
+            ...ride,
+            price: finalPrice,
+            formattedPrice: formatMK(finalPrice),
+            estimatedTime: estimatedArrival,
+            distance: ride.distance,
+            surgeMultiplier: surgeMultiplier,
+          },
+          pickup: pickupLocation || 'Your Location',
+          pickupCoords: safePickupCoords,
+          destination: destinationAddress || destination,
+          destinationCoords: safeDestCoords,
+          paymentMethod: paymentMethod || 'cash',
+          riderInfo: {
+            userId: userId || user.id,
+            userName: userName || user.name || 'Rider',
+            userPhone: user.phone || '',
+          },
+          socketRequestId: rideId,
+        });
+      }
 
     } catch (error) {
       console.error('❌ Ride request error:', error.response?.data || error.message);
@@ -303,13 +269,7 @@ export default function RideConfirmationScreen() {
     navigation.goBack();
   };
 
-  const handleConfirm = async () => {
-    if (isScheduled) {
-      await handleConfirmScheduledRide();
-    } else {
-      await handleConfirmRide();
-    }
-  };
+  const handleConfirm = handleConfirmRide;
 
   const getConnectionStatusColor = () => {
     switch (connectionStatus) {
@@ -511,8 +471,8 @@ export default function RideConfirmationScreen() {
           <Text style={styles.priceSectionTitle}>Price Breakdown</Text>
           
           <View style={styles.priceRow}>
-            <Text style={styles.priceLabel}>Base fare</Text>
-            <Text style={styles.priceValue}>{formatMK(basePrice)}</Text>
+            <Text style={styles.priceLabel}>Ride fare</Text>
+            <Text style={styles.priceValue}>{formatMK(rideFare)}</Text>
           </View>
           
           {surgeMultiplier > 1.0 && (
@@ -524,7 +484,7 @@ export default function RideConfirmationScreen() {
                 </View>
               </View>
               <Text style={[styles.priceValue, styles.surgePrice]}>
-                +{formatMK(basePrice * (surgeMultiplier - 1))}
+                +{formatMK(rideFare * (surgeMultiplier - 1))}
               </Text>
             </View>
           )}

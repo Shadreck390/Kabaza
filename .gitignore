@@ -130,7 +130,7 @@ Thumbs.db
 # ============================================
 # REACT NATIVE GENERATED FILES
 # ============================================
-android/app/src/main/assets/
+android/app/src/main/assets/fonts/
 android/app/src/main/res/drawable-*/
 
 # ============================================
@@ -147,3 +147,4 @@ fastlane/report.xml
 fastlane/Preview.html
 fastlane/screenshots
 fastlane/test_output
+

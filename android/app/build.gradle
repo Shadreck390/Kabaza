@@ -212,6 +212,6 @@ dependencies {
     debugImplementation("com.facebook.soloader:soloader:0.10.5")
 
     // React Native Vector Icons
-    apply from: file("../../node_modules/react-native-vector-icons/fonts.gradle")
+   // apply from: file("../../node_modules/react-native-vector-icons/fonts.gradle")
     
 }

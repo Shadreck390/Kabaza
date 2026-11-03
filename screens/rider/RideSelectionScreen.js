@@ -135,109 +135,118 @@ export default function RideSelectionScreen({ route, navigation }) {
   const mapRef = useRef(null);
   const scrollViewRef = useRef(null);
   
-  // Ride options with correct pricing from your images
-const rideOptions = [
-  { 
-    id: 'lifo', 
-    name: 'Lifo Bike', 
-    icon: 'motorcycle', 
-    description: 'Recommended • Cheap rides', 
-    time: '5 min', 
-    basePrice: 15000, 
-    color: '#06C167',
-    vehicleType: 'motorcycle',
-  },
-  { 
-    id: 'lion', 
-    name: 'Lion kING Bike', 
-    icon: 'motorcycle', 
-    description: 'Fast • Quickest arrival', 
-    time: '3 min', 
-    basePrice: 18000, 
-    color: '#F59E0B',
-    vehicleType: 'motorcycle',
-  },
-  {
-    id:'Kiwasaki',
-    name: 'Kiwasaki Bike',
-    icon: 'motorcycle',
-    description: 'Premium • Luxury ride',
-    time: '2 min',
-    basePrice: 25000,
-    color: '#EF4444',
-    vehicleType: 'motorcycle',
-  },
-  { 
-    id: 'sanlg', 
-    name: 'SanLG Bike', 
-    icon: 'motorcycle', 
-    description: 'Comfortable • Smooth ride', 
-    time: '4 min', 
-    basePrice: 28000, 
-    color: '#8B5CF6',
-    vehicleType: 'motorcycle',
-  },
-  { 
-    id: 'recommended', 
-    name: 'Recommended', 
-    icon: 'car', 
-    description: 'Affordable rides', 
-    time: '5 min', 
-    basePrice: 24055, 
-    color: '#06C167',
-    vehicleType: 'car',
-  },
-  { 
-    id: 'faster', 
-    name: 'Faster', 
-    icon: 'car', 
-    description: 'Mid-size cars', 
-    time: '3 min', 
-    basePrice: 32880, 
-    color: '#3B82F6',
-    vehicleType: 'car',
-  },
-  { 
-    id: 'cheaper', 
-    name: 'Cheaper', 
-    icon: 'car', 
-    description: 'Wait and Save', 
-    time: '10–20 min', 
-    basePrice: 24055, 
-    color: '#F59E0B',
-    vehicleType: 'car_economy',
-  },
-  { 
-    id: 'comfort', 
-    name: 'Comfort', 
-    icon: 'car', 
-    description: 'Full-size cars', 
-    time: '3 min', 
-    basePrice: 32880, 
-    color: '#8B5CF6',
-    vehicleType: 'car_comfort',
-  },
-  { 
-    id: 'premium', 
-    name: 'Premium', 
-    icon: 'car', 
-    description: 'Mid-size premium cars', 
-    time: '11 min', 
-    basePrice: 171395, 
-    color: '#EC4899',
-    vehicleType: 'car_premium',
-  },
-  { 
-    id: 'xl', 
-    name: 'XL', 
-    icon: 'car', 
-    description: 'Seating for 6', 
-    time: '3 min', 
-    basePrice: 50035, 
-    color: '#F97316',
-    vehicleType: 'car_xl',
-  },
-];
+  const rideOptions = [
+    {
+      id: 'lifo',
+      name: 'Lifo Bike',
+      icon: 'motorcycle',
+      description: 'Recommended • Cheap rides',
+      time: '5 min',
+      baseRate: 2000,
+      perKmRate: 1500,
+      color: '#06C167',
+      vehicleType: 'motorcycle',
+    },
+    {
+      id: 'lion',
+      name: 'Lion kING Bike',
+      icon: 'motorcycle',
+      description: 'Fast • Quickest arrival',
+      time: '3 min',
+      baseRate: 3000,
+      perKmRate: 2000,
+      color: '#F59E0B',
+      vehicleType: 'motorcycle',
+    },
+    {
+      id: 'Kiwasaki',
+      name: 'Kiwasaki Bike',
+      icon: 'motorcycle',
+      description: 'Premium • Luxury ride',
+      time: '2 min',
+      baseRate: 4000,
+      perKmRate: 2500,
+      color: '#EF4444',
+      vehicleType: 'motorcycle',
+    },
+    {
+      id: 'sanlg',
+      name: 'SanLG Bike',
+      icon: 'motorcycle',
+      description: 'Comfortable • Smooth ride',
+      time: '4 min',
+      baseRate: 2500,
+      perKmRate: 1700,
+      color: '#8B5CF6',
+      vehicleType: 'motorcycle',
+    },
+    {
+      id: 'recommended',
+      name: 'Recommended',
+      icon: 'car',
+      description: 'Affordable rides',
+      time: '5 min',
+      baseRate: 4000,
+      perKmRate: 2500,
+      color: '#06C167',
+      vehicleType: 'car',
+    },
+    {
+      id: 'faster',
+      name: 'Faster',
+      icon: 'car',
+      description: 'Mid-size cars',
+      time: '3 min',
+      baseRate: 5500,
+      perKmRate: 3000,
+      color: '#3B82F6',
+      vehicleType: 'car',
+    },
+    {
+      id: 'cheaper',
+      name: 'Cheaper',
+      icon: 'car',
+      description: 'Wait and Save',
+      time: '10–20 min',
+      baseRate: 3500,
+      perKmRate: 2000,
+      color: '#F59E0B',
+      vehicleType: 'car_economy',
+    },
+    {
+      id: 'comfort',
+      name: 'Comfort',
+      icon: 'car',
+      description: 'Full-size cars',
+      time: '3 min',
+      baseRate: 6500,
+      perKmRate: 3500,
+      color: '#8B5CF6',
+      vehicleType: 'car_comfort',
+    },
+    {
+      id: 'premium',
+      name: 'Premium',
+      icon: 'car',
+      description: 'Mid-size premium cars',
+      time: '11 min',
+      baseRate: 10000,
+      perKmRate: 6000,
+      color: '#EC4899',
+      vehicleType: 'car_premium',
+    },
+    {
+      id: 'xl',
+      name: 'XL',
+      icon: 'car',
+      description: 'Seating for 6',
+      time: '3 min',
+      baseRate: 8000,
+      perKmRate: 4500,
+      color: '#F97316',
+      vehicleType: 'car_xl',
+    },
+  ];
 
   const paymentMethods = [
     { id: 'cash', name: 'Cash', icon: 'attach-money', color: '#10B981' },
@@ -323,6 +332,11 @@ const rideOptions = [
     }
   };
 
+  const calculateDynamicPrice = (baseRate, perKmRate) => {
+    const safeDistance = Math.max(1, Number.isFinite(distance) ? distance : 0);
+    return Math.round(baseRate + (safeDistance * perKmRate));
+  };
+
   // 🛑 FIXED: This function ONLY selects the ride, does NOT confirm
   const handleSelectRide = (ride) => {
     console.log('Selected ride:', ride.name);
@@ -347,6 +361,8 @@ const rideOptions = [
     setLoading(true);
     
     try {
+      const finalCalculatedPrice = calculateDynamicPrice(rideData.baseRate, rideData.perKmRate);
+
       // Generate a mock request ID
       const requestId = `ride_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
       
@@ -354,8 +370,8 @@ const rideOptions = [
       navigation.navigate('RideConfirmation', {
         ride: {
           ...rideData,
-          price: rideData.basePrice,
-          formattedPrice: formatMK(rideData.basePrice),
+          price: finalCalculatedPrice,
+          formattedPrice: formatMK(finalCalculatedPrice),
           estimatedTime: estimatedTime,
           distance: distance,
           surgeMultiplier: 1.0,
@@ -406,7 +422,8 @@ const rideOptions = [
 
   const renderRideOption = (ride) => {
     const isSelected = selectedRide === ride.id;
-    
+    const calculatedPrice = calculateDynamicPrice(ride.baseRate, ride.perKmRate);
+
     return (
       <TouchableOpacity 
         key={ride.id} 
@@ -424,7 +441,7 @@ const rideOptions = [
           <Text style={styles.locationAddress}>{ride.description} • {ride.time}</Text>
         </View>
         <View style={styles.priceContainer}>
-          <Text style={styles.price}>{formatMK(ride.basePrice)}</Text>
+          <Text style={styles.price}>{formatMK(calculatedPrice)}</Text>
         </View>
         {isSelected && (
           <MaterialIcon name="check-circle" size={20} color="#00a82d" />

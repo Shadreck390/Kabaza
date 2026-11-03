@@ -414,7 +414,7 @@ export default function DriverHomeScreen({ route, navigation }) {
       
       // Load driver statistics
       if (data?.id) {
-        await loadDriverStatistics(data.id);
+        await loadDriverStatistics();
       }
       
       return data;
@@ -424,13 +424,13 @@ export default function DriverHomeScreen({ route, navigation }) {
     }
   };
 
-  const loadDriverStatistics = async (driverId) => {
+  const loadDriverStatistics = async () => {
     try {
       if (!isConnected) return;
       
       const [earningsResponse, ridesResponse] = await Promise.all([
-        apiClient.get(`/drivers/${driverId}/earnings/today`).catch(() => ({ data: { total: 0 } })),
-        apiClient.get(`/drivers/${driverId}/rides/completed/today`).catch(() => ({ data: { count: 0 } }))
+        apiClient.get('/drivers/earnings/today'),
+        apiClient.get('/drivers/rides/completed/today')
       ]);
       
       setEarningsToday(earningsResponse.data.total || 0);
@@ -842,10 +842,8 @@ export default function DriverHomeScreen({ route, navigation }) {
       setCurrentLocation(location);
       
       // Update driver status
-      await apiClient.post(`/drivers/${driverId}/status`, {
+      await apiClient.post('/drivers/status', {
         status: 'available',
-        location,
-        timestamp: Date.now(),
       });
       
       realTimeService.emit('driver:availability', {
@@ -908,9 +906,8 @@ export default function DriverHomeScreen({ route, navigation }) {
     try {
       // Update server status
       if (isConnected) {
-        await apiClient.post(`/drivers/${driverId}/status`, {
+        await apiClient.post('/drivers/status', {
           status: 'offline',
-          timestamp: Date.now(),
         });
         
         realTimeService.emit('driver:availability', {

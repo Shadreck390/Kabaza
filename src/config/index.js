@@ -78,11 +78,11 @@ const AppConfig = {
   API: {
     // Base URLs with environment switching
     BASE_URL: Config.API_BASE_URL || 
-      (__DEV__ ? 'http://192.168.8.2:3000/api' : 'https://api.kabaza.mw/api'),
+      (__DEV__ ? 'http://10.132.28.190:3000/api' : 'https://api.kabaza.mw/api'),
     
     // Real-time Socket URL
     SOCKET_URL: Config.SOCKET_URL || 
-      (__DEV__ ? 'http://192.168.8.2:3000/api' : 'https://socket.kabaza.mw'),
+      (__DEV__ ? 'http://10.132.28.190:3000/api' : 'https://socket.kabaza.mw'),
     
     // Timeouts
     TIMEOUT: parseInt(Config.API_TIMEOUT || '30000', 10),

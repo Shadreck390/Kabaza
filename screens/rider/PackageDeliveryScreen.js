@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { MaterialIconFallback as MaterialIcon } from '@src/utils/iconUtils';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import apiClient from '@src/services/api/client';
 
 export default function PackageDeliveryScreen({ route, navigation }) {
   const [packageDetails, setPackageDetails] = useState({
@@ -33,6 +34,7 @@ export default function PackageDeliveryScreen({ route, navigation }) {
   });
 
   const [step, setStep] = useState(1);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const packageTypes = [
     { id: 'document', label: 'Document', icon: 'description' },
@@ -136,10 +138,45 @@ export default function PackageDeliveryScreen({ route, navigation }) {
     }
   };
 
-  const handleSendPackage = () => {
+  const calculateDeliveryPrice = () => {
+    if (!packageDetails.pickupCoordinates || !packageDetails.deliveryCoordinates) {
+      return { min: 5000, max: 8000, final: 6500 };
+    }
+
+    const R = 6371;
+    const lat1 = packageDetails.pickupCoordinates.latitude;
+    const lon1 = packageDetails.pickupCoordinates.longitude;
+    const lat2 = packageDetails.deliveryCoordinates.latitude;
+    const lon2 = packageDetails.deliveryCoordinates.longitude;
+
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    const distance = R * c;
+
+    let basePrice = 3000;
+    const perKmRate = 500;
+
+    if (packageDetails.packageWeight === '2-5 kg') basePrice += 1000;
+    if (packageDetails.packageWeight === '5-10 kg') basePrice += 2000;
+    if (packageDetails.packageWeight === '> 10 kg') basePrice += 3000;
+    if (packageDetails.insurance) basePrice += 500;
+
+    const finalPrice = Math.round(basePrice + (distance * perKmRate));
+    return {
+      min: Math.round(finalPrice * 0.9),
+      max: Math.round(finalPrice * 1.1),
+      final: finalPrice,
+    };
+  };
+
+  const handleSendPackage = async () => {
     // Final validation before sending
-    if (!packageDetails.pickupAddress || !packageDetails.deliveryAddress) {
-      Alert.alert('Error', 'Please enter pickup and delivery addresses');
+    if (!packageDetails.pickupCoordinates || !packageDetails.deliveryCoordinates) {
+      Alert.alert('Error', 'Please select both pickup and delivery locations');
       return;
     }
     
@@ -153,12 +190,38 @@ export default function PackageDeliveryScreen({ route, navigation }) {
       return;
     }
 
-    // Navigate to ride selection for package delivery
-    navigation.navigate('RideSelection', {
-      rideType: 'delivery',
-      packageDetails: packageDetails,
-      isPackageDelivery: true,
-    });
+    const priceEstimate = calculateDeliveryPrice();
+    setIsSubmitting(true);
+
+    try {
+      const deliveryPayload = {
+        senderName: packageDetails.senderName,
+        senderPhone: packageDetails.senderPhone,
+        recipientName: packageDetails.recipientName,
+        recipientPhone: packageDetails.recipientPhone,
+        pickupCoordinates: packageDetails.pickupCoordinates,
+        deliveryCoordinates: packageDetails.deliveryCoordinates,
+        packageType: packageDetails.packageType,
+        packageWeight: packageDetails.packageWeight,
+        packageDescription: packageDetails.packageDescription,
+        requiresSignature: packageDetails.requiresSignature,
+        isFragile: packageDetails.isFragile,
+        insurance: packageDetails.insurance,
+        fare: priceEstimate.final,
+      };
+
+      const response = await apiClient.post('/deliveries/book', deliveryPayload);
+      Alert.alert('Delivery Booked!', `ID: ${response.data.deliveryId}`);
+      navigation.navigate('RiderHome');
+    } catch (error) {
+      console.error('Delivery booking failed:', error.response?.data || error.message);
+      Alert.alert(
+        'Booking Failed',
+        error.response?.data?.detail || 'Try again.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   // Open search location screen
@@ -402,6 +465,7 @@ export default function PackageDeliveryScreen({ route, navigation }) {
   const renderStep4 = () => {
     // Get package type label
     const packageTypeLabel = packageTypes.find(t => t.id === packageDetails.packageType)?.label || packageDetails.packageType;
+    const priceEstimate = calculateDeliveryPrice();
     
     return (
       <View style={styles.stepContainer}>
@@ -457,7 +521,9 @@ export default function PackageDeliveryScreen({ route, navigation }) {
 
         <View style={styles.priceCard}>
           <Text style={styles.priceLabel}>Estimated Delivery Fee</Text>
-          <Text style={styles.priceAmount}>MK 10,500 - MK 15,500</Text>
+          <Text style={styles.priceAmount}>
+            MK {priceEstimate.min.toLocaleString()} - MK {priceEstimate.max.toLocaleString()}
+          </Text>
           <Text style={styles.priceNote}>*Final price based on distance and package weight</Text>
         </View>
 
@@ -473,9 +539,10 @@ export default function PackageDeliveryScreen({ route, navigation }) {
           <TouchableOpacity 
             style={styles.sendButton}
             onPress={handleSendPackage}
+            disabled={isSubmitting}
           >
-            <Text style={styles.sendButtonText}>Send Package</Text>
-            <MaterialIcon name="send" size={20} color="#fff" />
+            <Text style={styles.sendButtonText}>{isSubmitting ? 'Sending...' : 'Send Package'}</Text>
+            <MaterialIcon name={isSubmitting ? 'hourglass-empty' : 'send'} size={20} color="#fff" />
           </TouchableOpacity>
         </View>
       </View>

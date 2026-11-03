@@ -1,5 +1,6 @@
  // screens/auth/OtpVerificationScreen.js
 import AuthAPI from '../../src/services/api/authAPI';
+import apiClient from '@src/services/api/client';
 import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
@@ -215,6 +216,7 @@ export default function OtpVerificationScreen({ navigation, route }) {
         data.requiresProfileCompletion;
 
       await saveAuthToken(realToken);
+      apiClient.setAuthToken(realToken);
 
       await saveUserData({
         id: realUser.id,

@@ -3,11 +3,9 @@ import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import socketIO from 'socket.io-client';
+import Config from 'react-native-config';
 
 // Load configuration from environment variables
-const Config = require('react-native-config');
-
-// Dynamic API and Socket URLs based on environment
 const getApiBaseUrl = () => {
   const envUrl = Config.API_BASE_URL;
   if (envUrl && envUrl !== '') {
@@ -16,9 +14,9 @@ const getApiBaseUrl = () => {
   
   // Fallback to platform-specific URLs for development
   return Platform.select({
-    ios: 'http://192.168.8.2:3000/api',
-    android: 'http://192.168.8.2:3000/api',
-    default: 'http://192.168.8.2:3000/api',
+    ios: 'http://10.132.28.190:3000/api',
+    android: 'http://10.132.28.190:3000/api',
+    default: 'http://10.132.28.190:3000/api',
   });
 };
 
@@ -35,6 +33,30 @@ const getSocketUrl = () => {
 // Export URLs for use in other parts of the app
 export const API_BASE_URL = getApiBaseUrl();
 export const SOCKET_URL = getSocketUrl();
+
+const getStoredAuthToken = async () => {
+  const token = await AsyncStorage.getItem('auth_token');
+  if (token) {
+    return token;
+  }
+
+  const storedAuthToken = await AsyncStorage.getItem('@kabaza_auth_token');
+  if (!storedAuthToken) {
+    return null;
+  }
+
+  if (storedAuthToken.split('.').length === 3) {
+    return storedAuthToken;
+  }
+
+  try {
+    const tokenData = JSON.parse(storedAuthToken);
+    return tokenData && typeof tokenData.token === 'string' ? tokenData.token : null;
+  } catch (error) {
+    console.error('Stored auth token is invalid:', error);
+    return null;
+  }
+};
 
 class APIClient {
   constructor() {
@@ -81,7 +103,8 @@ class APIClient {
     this.api.interceptors.request.use(
       async (config) => {
         try {
-          const token = await AsyncStorage.getItem('auth_token');
+          const token = await getStoredAuthToken();
+          console.log('🔑 TOKEN IN CLIENT:', token ? 'FOUND' : 'MISSING');
           if (token) {
             config.headers.Authorization = `Bearer ${token}`;
           }
@@ -110,7 +133,11 @@ class APIClient {
                 refreshToken,
               });
 
-              const { token, refreshToken: newRefreshToken } = response.data;
+              const token = response.data.access_token || response.data.token;
+              const newRefreshToken = response.data.refresh_token || response.data.refreshToken;
+              if (!token) {
+                throw new Error('Token refresh response did not include an access token');
+              }
 
               await AsyncStorage.setItem('auth_token', token);
               if (newRefreshToken) {
@@ -169,7 +196,7 @@ class APIClient {
     }
 
     try {
-      const token = await AsyncStorage.getItem('auth_token');
+      const token = await getStoredAuthToken();
       
       this.socket = socketIO(SOCKET_URL, {
         transports: ['websocket', 'polling'],
@@ -344,6 +371,7 @@ class APIClient {
   async clearAuth() {
     await AsyncStorage.removeItem('auth_token');
     await AsyncStorage.removeItem('refresh_token');
+    await AsyncStorage.removeItem('@kabaza_auth_token');
     await AsyncStorage.removeItem('user');
     delete this.api.defaults.headers.common['Authorization'];
   }
