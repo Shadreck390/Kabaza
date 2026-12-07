@@ -29,7 +29,7 @@ class SocketService {
       if (realTimeService && typeof realTimeService.initialize === 'function') {
         await realTimeService.initialize(userData);
         this.socket = realTimeService.getSocket ? realTimeService.getSocket() : realTimeService;
-        this.isConnected = true;
+        this.isConnected = Boolean(this.socket?.connected);
         this.isInitialized = true;
       } else {
         throw new Error('RealTimeService not available or improperly configured');
@@ -37,9 +37,8 @@ class SocketService {
       
       // Setup connection listeners
       this.setupConnectionListeners();
-      
-      // Notify connection callbacks
-      this.notifyConnectionChange('connected');
+      this.connect();
+      this.notifyConnectionChange(this.isConnected ? 'connected' : 'connecting');
       
       console.log('✅ SocketService initialized successfully');
       return true;

@@ -1,33 +1,15 @@
 // src/services/api/client.js
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Platform } from 'react-native';
 import socketIO from 'socket.io-client';
-import Config from 'react-native-config';
 
-// Load configuration from environment variables
 const getApiBaseUrl = () => {
-  const envUrl = Config.API_BASE_URL;
-  if (envUrl && envUrl !== '') {
-    return envUrl;
-  }
-  
-  // Fallback to platform-specific URLs for development
-  return Platform.select({
-    ios: 'http://10.132.28.190:3000/api',
-    android: 'http://10.132.28.190:3000/api',
-    default: 'http://10.132.28.190:3000/api',
-  });
+  // Hardcoded for adb reverse testing
+  return 'http://localhost:3000/api';
 };
 
 const getSocketUrl = () => {
-  const envUrl = Config.SOCKET_URL;
-  if (envUrl && envUrl !== '') {
-    return envUrl;
-  }
-  
-  // Fallback to API base URL without /api
-  return getApiBaseUrl().replace('/api', '');
+  return 'http://localhost:3000';
 };
 
 // Export URLs for use in other parts of the app
@@ -102,15 +84,21 @@ class APIClient {
     // Request interceptor
     this.api.interceptors.request.use(
       async (config) => {
+        let token = null;
         try {
-          const token = await getStoredAuthToken();
-          console.log('🔑 TOKEN IN CLIENT:', token ? 'FOUND' : 'MISSING');
-          if (token) {
-            config.headers.Authorization = `Bearer ${token}`;
-          }
+          token = await getStoredAuthToken();
         } catch (error) {
           console.error('Error getting auth token:', error);
         }
+
+        if (token) {
+          config.headers.Authorization = `Bearer ${token}`;
+        }
+
+        const method = (config.method || 'get').toUpperCase();
+        console.log(`🚀 AXIOS REQUEST: ${method} ${config.baseURL}${config.url}`);
+        console.log(`🔑 TOKEN ATTACHED: ${token ? 'YES' : 'NO'}`);
+
         return config;
       },
       (error) => Promise.reject(error)
@@ -154,9 +142,20 @@ class APIClient {
           }
         }
 
-        // Network errors
-        if (!error.response) {
-          error.message = 'Network error. Please check your internet connection.';
+        // Status 0 means no HTTP response reached the app.
+        if (!error.response || error.response.status === 0) {
+          console.log('🚨 AXIOS TRANSPORT ERROR (No HTTP response):', {
+            message: error.message,
+            code: error.code,
+            url: `${error.config?.baseURL || ''}${error.config?.url || ''}`,
+            request: error.request,
+          });
+        } else {
+          console.log(
+            '🚨 REAL AXIOS ERROR (Server Responded):',
+            error.response.status,
+            error.response.data
+          );
         }
 
         return Promise.reject(error);

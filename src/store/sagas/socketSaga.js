@@ -49,14 +49,6 @@ const SocketService = {
       try {
         console.log(`🔌 Attempting to connect to socket: ${url}`);
         
-        // ✅ ADD DEVELOPMENT MODE CHECK
-        if (isDevelopment && (!url || url.includes('localhost') || url.includes('10.0.2.2'))) {
-          console.warn('⚠️ Development mode: Socket connection to localhost disabled');
-          console.log('   To enable socket, start your backend server');
-          reject(new Error('Development mode: Socket disabled'));
-          return;
-        }
-        
         socket = io(url, {
           transports: ['websocket', 'polling'],
           forceNew: true,

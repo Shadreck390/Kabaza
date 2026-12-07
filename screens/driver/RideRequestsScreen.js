@@ -23,6 +23,7 @@ import Geolocation from 'react-native-geolocation-service';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSelector } from 'react-redux';
 import socketService from '@services/socket/socketService';
+import apiClient from '@src/services/api/client';
 
 // Error Fallback Component
 function ErrorFallback({ error, resetErrorBoundary }) {
@@ -143,52 +144,24 @@ function RideRequestsScreen({ navigation }) {
 
   const handleNewRideRequest = (requestData) => {
     console.log('New ride request received:', requestData);
-    
-    // Animate for new request
     animateNewRequest();
-    
-    // Check if request meets auto-accept criteria
-    if (settings.autoAcceptEnabled && meetsAutoAcceptCriteria(requestData)) {
-      autoAcceptRequest(requestData);
+    setConnectionStatus('connected');
+
+    const requestId = requestData.ride_id || requestData.id;
+    const autoAcceptData = {
+      requestId,
+      destinationAddress: requestData.destination || 'Destination',
+      fare: Number(requestData.fare) || 0,
+      distance: Number(requestData.distance_km) || 0,
+      passenger: { rating: 4.5 },
+    };
+    if (requestId && meetsAutoAcceptCriteria(autoAcceptData)) {
+      autoAcceptRequest(autoAcceptData);
       return;
     }
-    
-    // Add to requests list
-    const newRequest = {
-      id: requestData.requestId,
-      passengerName: requestData.passenger?.name || 'Passenger',
-      passengerRating: requestData.passenger?.rating || 4.5,
-      passengerId: requestData.passengerId,
-      pickup: requestData.pickupAddress || 'Pickup location',
-      destination: requestData.destinationAddress || 'Destination',
-      distance: `${requestData.distance?.toFixed(1) || '3.2'} km`,
-      fare: `MWK ${requestData.fare?.toLocaleString() || '1,200'}`,
-      originalFare: requestData.fare || 1200,
-      pickupCoords: requestData.pickupLocation || { latitude: -13.9626, longitude: 33.7741 },
-      destinationCoords: requestData.destinationLocation || { latitude: -13.9632, longitude: 33.7750 },
-      timeAgo: 'Just now',
-      receivedAt: new Date().toISOString(),
-      expiresAt: new Date(Date.now() + 60000).toISOString(), // 1 minute expiry
-      surgeMultiplier: requestData.surgeMultiplier || 1.0,
-      estimatedDuration: requestData.estimatedDuration || 15,
-      paymentMethod: requestData.paymentMethod || 'cash',
-      specialRequests: requestData.specialRequests || null
-    };
-    
-    setRequests(prev => [newRequest, ...prev]);
-    setNewRequestsCount(prev => prev + 1);
-    
-    // Play notification if enabled
+
     playNotification();
-    
-    // Set expiry timeout
-    setRequestExpiryTimeout(newRequest.id, newRequest.expiresAt);
-    
-    // Cache the request
-    cacheRequests([newRequest, ...requests]);
-    
-    // Update connection status
-    setConnectionStatus('connected');
+    fetchCurrentRequests();
   };
 
   const handleRequestCancelled = (cancellationData) => {
@@ -381,34 +354,53 @@ function RideRequestsScreen({ navigation }) {
 
   const fetchCurrentRequests = async () => {
     try {
-      if (!user?.id) return;
-      
-      // Fetch current ride requests from server
-      socketService.emit('get_current_requests', {
-        driverId: user.id,
-        location: driverLocation,
-        timestamp: new Date().toISOString()
+      const response = await apiClient.get('/rides/available');
+      const rides = response.data.rides || [];
+      const defaultPickup = { latitude: -13.9626, longitude: 33.7741 };
+      const defaultDestination = { latitude: -13.9632, longitude: 33.7750 };
+      const formattedRides = rides.map((ride) => {
+        const fare = Number(ride.fare) || 0;
+        const distanceKm = Number(ride.distance_km) || 0;
+        return {
+          id: ride.ride_id,
+          passengerName: ride.rider_name || 'Passenger',
+          passengerRating: 4.5,
+          pickup: ride.pickup_location?.address || 'Pickup',
+          destination: ride.destination?.address || 'Destination',
+          fare: `MWK ${fare.toLocaleString()}`,
+          originalFare: fare,
+          distance: `${distanceKm} km`,
+          pickupCoords: ride.pickup_location?.coordinates || defaultPickup,
+          destinationCoords: ride.destination?.coordinates || defaultDestination,
+          estimatedDuration: ride.duration_minutes || 0,
+          paymentMethod: ride.payment_method || 'cash',
+          timeAgo: 'Just now',
+          receivedAt: new Date().toISOString(),
+          expiresAt: new Date(Date.now() + 60000).toISOString(),
+        };
       });
-      
+      setRequests(formattedRides);
+      setNewRequestsCount(formattedRides.length);
+      await cacheRequests(formattedRides);
+      formattedRides.forEach((request) => {
+        setRequestExpiryTimeout(request.id, request.expiresAt);
+      });
     } catch (error) {
-      console.error('Error fetching current requests:', error);
+      console.error('Failed to fetch available rides:', error);
     }
   };
 
-  const refreshRequests = () => {
+  const refreshRequests = async () => {
     setRefreshing(true);
-    fetchCurrentRequests();
-    setTimeout(() => setRefreshing(false), 1000);
+    try {
+      await fetchCurrentRequests();
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const syncRideRequests = () => {
-    if (user?.id && socketService.isConnected) {
-      socketService.emit('sync_ride_requests', {
-        driverId: user.id,
-        lastSync: new Date(Date.now() - 300000).toISOString(), // Last 5 minutes
-        timestamp: new Date().toISOString()
-      });
-    }
+    fetchCurrentRequests();
   };
 
   const startRealTimeUpdates = () => {
@@ -537,16 +529,10 @@ function RideRequestsScreen({ navigation }) {
   const autoAcceptRequest = async (requestData) => {
     try {
       console.log('Auto-accepting ride request:', requestData);
-      
-      // Accept the request via socket
-      socketService.emit('accept_ride_request', {
-        requestId: requestData.requestId,
-        driverId: user.id,
-        timestamp: new Date().toISOString()
-      });
-      
+      await apiClient.post(`/rides/${requestData.requestId}/accept`);
+
       // Remove from local list
-      setRequests(prev => prev.filter(req => req.requestId !== requestData.requestId));
+      setRequests(prev => prev.filter(req => req.id !== requestData.requestId));
       
       // Clear timeout
       clearRequestTimeout(requestData.requestId);
@@ -558,7 +544,8 @@ function RideRequestsScreen({ navigation }) {
         [{ 
           text: 'View Ride', 
           onPress: () => navigation.navigate('ActiveRide', { 
-            request: requestData,
+            rideId: requestData.requestId,
+            rideData: requestData,
             autoAccepted: true 
           }) 
         }]
@@ -566,46 +553,28 @@ function RideRequestsScreen({ navigation }) {
       
     } catch (error) {
       console.error('Auto-accept error:', error);
+      Alert.alert('Error', error.response?.data?.detail || 'Failed to auto-accept ride.');
     }
   };
 
   const handleAcceptRide = async (requestId) => {
+    const request = requests.find((ride) => ride.id === requestId);
+    if (!request) {
+      Alert.alert('Error', 'This ride request is no longer available.');
+      return;
+    }
+
     try {
-      const request = requests.find(r => r.id === requestId);
-      
-      Alert.alert(
-        'Accept Ride?',
-        `Accept ride from ${request.passengerName} for ${request.fare}?`,
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { 
-            text: 'Accept', 
-            onPress: async () => {
-              // Send accept to server
-              if (socketService.isConnected) {
-                socketService.emit('accept_ride_request', {
-                  requestId,
-                  driverId: user.id,
-                  timestamp: new Date().toISOString()
-                });
-              }
-              
-              // Remove from local list
-              setRequests(prev => prev.filter(r => r.id !== requestId));
-              clearRequestTimeout(requestId);
-              
-              // Navigate to ActiveRideScreen
-              navigation.navigate('ActiveRide', { 
-                request,
-                driverLocation 
-              });
-            }
-          }
-        ]
-      );
+      await apiClient.post(`/rides/${requestId}/accept`);
+      setRequests((previous) => previous.filter((ride) => ride.id !== requestId));
+      clearRequestTimeout(requestId);
+      navigation.navigate('ActiveRide', {
+        rideId: requestId,
+        rideData: request,
+      });
     } catch (error) {
-      console.error('Accept ride error:', error);
-      Alert.alert('Error', 'Failed to accept ride. Please try again.');
+      console.error('Accept failed:', error);
+      Alert.alert('Error', error.response?.data?.detail || 'Failed to accept ride.');
     }
   };
 

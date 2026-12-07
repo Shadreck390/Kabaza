@@ -550,7 +550,7 @@ export default function AppNavigator() {
   }, []);
 
   if (isLoading) {
-    return <SplashScreen />;
+    return <LoadingScreen />;
   }
 
   // ✅ ADD THESE SCREENS FOR DIRECT NAVIGATION

@@ -474,7 +474,7 @@ export default function DriverHomeScreen({ route, navigation }) {
       // 6. Initialize real-time services if connected
       if (isConnected) {
         initializeRealTimeServices(data);
-        await checkActiveRide(data.id);
+        await checkActiveRide();
       }
       
       // 7. Load upload queue
@@ -499,13 +499,23 @@ export default function DriverHomeScreen({ route, navigation }) {
     if (!isConnected) return;
     
     try {
-      realTimeService.initializeSocket({
+      const socket = realTimeService.initializeSocket({
         id: userData?.id,
         name: driverName,
         role: 'driver',
         vehicleType: userData?.vehicleType || 'bike',
         location: currentLocation,
       });
+
+      const handleNewRideRequest = (rideData) => {
+        console.log('🚨 NEW LIVE RIDE REQUEST:', rideData);
+        fetchNearbyRidesData();
+      };
+      socket.on('new_ride_request', handleNewRideRequest);
+      socketSubscriptions.current.push(() => {
+        socket.off('new_ride_request', handleNewRideRequest);
+      });
+      socket.connect();
       
       setupSocketListeners();
     } catch (error) {
@@ -610,9 +620,9 @@ export default function DriverHomeScreen({ route, navigation }) {
     }
   }, [isConnected]);
 
-  const checkActiveRide = async (driverId) => {
+  const checkActiveRide = async () => {
     try {
-      const response = await apiClient.get(`/drivers/${driverId}/active-ride`);
+      const response = await apiClient.get('/drivers/active-ride');
       if (response.data.activeRide) {
         setActiveRide(response.data.activeRide);
         setDriverStatus('on_trip');

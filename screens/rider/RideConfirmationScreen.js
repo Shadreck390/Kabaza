@@ -26,11 +26,38 @@ import { getUserData } from '@src/utils/userStorage';
 import { useNavigation, useRoute } from '@react-navigation/native';
 
 const { width, height } = Dimensions.get('window');
+const DEFAULT_COORDINATES = { latitude: -13.9626, longitude: 33.7741 };
 
 // Helper function to format Malawi Kwacha
 const formatMK = (amount) => {
   const rounded = Math.round(amount);
   return `MK ${rounded.toLocaleString()}`;
+};
+
+const normalizeCoordinates = (coordinates) => {
+  const latitudeValue = coordinates?.latitude;
+  const longitudeValue = coordinates?.longitude;
+  const latitude = Number(latitudeValue);
+  const longitude = Number(longitudeValue);
+
+  if (
+    latitudeValue !== null &&
+    latitudeValue !== undefined &&
+    latitudeValue !== '' &&
+    longitudeValue !== null &&
+    longitudeValue !== undefined &&
+    longitudeValue !== '' &&
+    Number.isFinite(latitude) &&
+    Number.isFinite(longitude) &&
+    latitude >= -90 &&
+    latitude <= 90 &&
+    longitude >= -180 &&
+    longitude <= 180
+  ) {
+    return { latitude, longitude };
+  }
+
+  return DEFAULT_COORDINATES;
 };
 
 const AnimatedView = Animated.createAnimatedComponent(View);
@@ -52,9 +79,8 @@ export default function RideConfirmationScreen() {
     socketRequestId
   } = route.params || {};
 
-  const defaultCoords = { latitude: -13.9626, longitude: 33.7741 };
-  const safePickupCoords = pickupCoords || defaultCoords;
-  const safeDestCoords = destinationCoords || defaultCoords; 
+  const safePickupCoords = normalizeCoordinates(pickupCoords);
+  const safeDestCoords = normalizeCoordinates(destinationCoords);
 
   
   const { paymentMethod, usePromo, userId, userName } = riderInfo || {};
@@ -196,7 +222,7 @@ export default function RideConfirmationScreen() {
         scheduledFor = scheduledDate.toISOString();
       }
 
-      const ridePayload = {
+      const payload = {
         pickup_location: {
           address: pickupLocation || 'Your Location',
           coordinates: safePickupCoords,
@@ -211,11 +237,15 @@ export default function RideConfirmationScreen() {
         payment_method: paymentMethod || 'cash',
         is_scheduled: Boolean(isScheduled),
         scheduled_for: scheduledFor,
+        pickup_lat: safePickupCoords.latitude,
+        pickup_lng: safePickupCoords.longitude,
+        destination_lat: safeDestCoords.latitude,
+        destination_lng: safeDestCoords.longitude,
       };
 
-      console.log('🚕 Sending ride request:', ridePayload);
+      console.log('Booking Payload:', payload);
 
-      const response = await apiClient.post('/rides/book', ridePayload);
+      const response = await apiClient.post('/rides/book', payload);
 
       const rideId = response.data.rideId;
       console.log('✅ Ride booked successfully! Ride ID:', rideId);

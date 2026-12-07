@@ -24,7 +24,7 @@ const AppConfig = {
   googleMapsApiKey: '', // Config.GOOGLE_MAPS_API_KEY || '',
   
   // API
-  apiBaseUrl: 'http://10.0.2.2:3000', // Config.API_BASE_URL || 'http://10.0.2.2:3000',
+  apiBaseUrl: 'http://localhost:3000/api', // Config.API_BASE_URL || 'http://localhost:3000/api',
   apiTimeout: 30000, // parseInt(Config.API_TIMEOUT || '30000', 10),
   
   // Environment

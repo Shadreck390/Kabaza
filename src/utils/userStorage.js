@@ -49,6 +49,8 @@ const STORAGE_KEYS = {
   PENDING_ACTIONS: '@kabaza_pending_actions',
 };
 
+const normalizeUserRole = (role) => (role === 'passenger' ? 'rider' : role);
+
 // ====================
 // CORE USER FUNCTIONS (For OTP, Profile, Role Selection)
 // ====================
@@ -82,8 +84,8 @@ export const saveUserData = async (userData) => {
       
       // Status flags
       isVerified: true,
-      userType: userData.userType || 'rider',
-      role: userData.role || userData.userType || 'rider',
+      userType: normalizeUserRole(userData.userType) || 'rider',
+      role: normalizeUserRole(userData.role || userData.userType) || 'rider',
       profileCompleted: userData.profileCompleted || false,
       isActive: true,
       
@@ -131,6 +133,26 @@ export const getUserData = async () => {
     }
 
     const userData = JSON.parse(data);
+    const normalizedRole = normalizeUserRole(userData.role);
+    const normalizedUserType = normalizeUserRole(userData.userType);
+    const normalizedUserRole = normalizeUserRole(userData.userRole);
+    const normalizedPreferredRole = normalizeUserRole(userData.settings?.preferredRole);
+    const needsRoleMigration =
+      normalizedRole !== userData.role ||
+      normalizedUserType !== userData.userType ||
+      normalizedUserRole !== userData.userRole ||
+      normalizedPreferredRole !== userData.settings?.preferredRole;
+
+    if (needsRoleMigration) {
+      userData.role = normalizedRole;
+      userData.userType = normalizedUserType;
+      userData.userRole = normalizedUserRole;
+      if (userData.settings) {
+        userData.settings.preferredRole = normalizedPreferredRole;
+      }
+      await AsyncStorage.setItem(STORAGE_KEYS.USER_DATA, JSON.stringify(userData));
+    }
+
     console.log('📋 [getUserData] Retrieved user:', {
       id: userData.id,
       phone: userData.phone,
@@ -199,16 +221,21 @@ export const getAuthToken = async () => {
  */
 export const saveUserRole = async (role) => {
   try {
-    console.log('👤 [saveUserRole] Saving role:', role);
+    const normalizedRole = normalizeUserRole(role);
+    console.log('👤 [saveUserRole] Saving role:', normalizedRole);
     
     // Save role separately
-    await AsyncStorage.setItem(STORAGE_KEYS.USER_ROLE, role);
+    await AsyncStorage.setItem(STORAGE_KEYS.USER_ROLE, normalizedRole);
     
     // Update user data with role
     const userData = await getUserData();
     if (userData) {
-      userData.role = role;
-      userData.userType = role;
+      userData.role = normalizedRole;
+      userData.userType = normalizedRole;
+      userData.userRole = normalizedRole;
+      if (userData.settings?.preferredRole) {
+        userData.settings.preferredRole = normalizedRole;
+      }
       userData.roleUpdatedAt = new Date().toISOString();
       await saveUserData(userData);
     }
@@ -235,8 +262,12 @@ export const getUserRole = async () => {
       role = userData?.role || userData?.userType;
     }
     
-    console.log('👤 [getUserRole] Role:', role);
-    return role;
+    const normalizedRole = normalizeUserRole(role);
+    if (normalizedRole !== role) {
+      await AsyncStorage.setItem(STORAGE_KEYS.USER_ROLE, normalizedRole);
+    }
+    console.log('👤 [getUserRole] Role:', normalizedRole);
+    return normalizedRole;
   } catch (error) {
     console.error('❌ [getUserRole] Error:', error);
     return null;

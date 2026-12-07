@@ -110,6 +110,7 @@ export default function RiderHomeScreen({ route, navigation }) {
   const [loading, setLoading] = useState(false);
   const [dynamicRideOptions, setDynamicRideOptions] = useState([]);
   const [menuVisible, setMenuVisible] = useState(false); // ADD THIS for menu modal
+  const [currentTime, setCurrentTime] = useState(new Date());
   
   // Animation values
   const sheetHeight = useRef(new Animated.Value(SHEET_MIN_HEIGHT)).current;
@@ -210,32 +211,38 @@ export default function RiderHomeScreen({ route, navigation }) {
   ];
 
   const rideOptions = [
-    { 
-      id: 'kabaza', 
-      name: 'Kabaza', 
-      price: 'MK 5500 - MK 7500', 
-      icon: 'directions-car', 
+    {
+      id: 'lifo',
+      name: 'Kabaza',
+      price: 'From MK 2,000',
+      icon: 'directions-car',
       color: '#00a82d',
       gradient: ['#00a82d', '#00c853'],
       time: '2 min',
+      baseRate: 2000,
+      perKmRate: 1500,
     },
-    { 
-      id: 'comfort', 
-      name: 'Comfort', 
-      price: 'MK 8500 - MK 10000', 
-      icon: 'directions-car', 
+    {
+      id: 'comfort',
+      name: 'Comfort',
+      price: 'From MK 6,500',
+      icon: 'directions-car',
       color: '#2196f3',
       gradient: ['#2196f3', '#21cbf3'],
       time: '3 min',
+      baseRate: 6500,
+      perKmRate: 3500,
     },
-    { 
-      id: 'green', 
-      name: 'Green', 
-      price: 'MK 9500 - MK 11500', 
-      icon: 'eco', 
+    {
+      id: 'cheaper',
+      name: 'Cheaper',
+      price: 'From MK 3,500',
+      icon: 'directions-car',
       color: '#4caf50',
       gradient: ['#4caf50', '#66bb6a'],
       time: '4 min',
+      baseRate: 3500,
+      perKmRate: 2000,
     },
   ];
 
@@ -312,6 +319,15 @@ export default function RiderHomeScreen({ route, navigation }) {
     };
     
     initializeScreen();
+  }, []);
+
+  // Live Clock Effect
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentTime(new Date());
+    }, 1000);
+
+    return () => clearInterval(timer);
   }, []);
 
   const requestLocationPermission = async () => {
@@ -489,20 +505,12 @@ export default function RiderHomeScreen({ route, navigation }) {
   };
 
   const calculateRidePrice = (distanceKm, rideType) => {
-    const basePrices = {
-      kabaza: { base: 500, perKm: 200 },
-      comfort: { base: 700, perKm: 250 },
-      green: { base: 600, perKm: 220 },
-      xl: { base: 900, perKm: 300 },
-    };
-    
-    const price = basePrices[rideType];
-    if (!price) return 'MK 850 - MK 1050';
-    
-    const minPrice = price.base + (distanceKm * price.perKm * 0.8);
-    const maxPrice = price.base + (distanceKm * price.perKm * 1.2);
-    
-    return `MK ${Math.round(minPrice)} - MK ${Math.round(maxPrice)}`;
+    const ride = rideOptions.find(option => option.id === rideType);
+    if (!ride) return 'Price unavailable';
+
+    const safeDistance = Math.max(1, Number.isFinite(distanceKm) ? distanceKm : 0);
+    const calculatedPrice = Math.round(ride.baseRate + (safeDistance * ride.perKmRate));
+    return `MK ${calculatedPrice.toLocaleString()}`;
   };
 
   const calculateEstimatedTime = (distanceKm) => {
@@ -527,7 +535,7 @@ export default function RiderHomeScreen({ route, navigation }) {
       animationType="slide"
       onRequestClose={() => setMenuVisible(false)}
     >
-      <TouchableOpacity 
+      <TouchableOpacity
         style={styles.modalOverlay}
         activeOpacity={1}
         onPress={() => setMenuVisible(false)}
@@ -541,7 +549,9 @@ export default function RiderHomeScreen({ route, navigation }) {
                 </Text>
               </View>
               <View>
-                <Text style={styles.menuUserName}>{userData?.name || 'Rider'}</Text>
+                <Text style={styles.menuUserName}>
+                  {userData?.full_name || userData?.name || 'Rider'}
+                </Text>
                 <Text style={styles.menuUserPhone}>{userData?.phone || '+265 *** ***'}</Text>
               </View>
             </View>
@@ -549,7 +559,7 @@ export default function RiderHomeScreen({ route, navigation }) {
               <MaterialIcon name="close" size={24} color="#000" />
             </TouchableOpacity>
           </View>
-          
+
           <ScrollView style={styles.menuList}>
             <TouchableOpacity 
               style={styles.menuItem}
@@ -564,7 +574,7 @@ export default function RiderHomeScreen({ route, navigation }) {
               <Text style={styles.menuItemText}>Profile</Text>
               <MaterialIcon name="chevron-right" size={20} color="#999" />
             </TouchableOpacity>
-            
+
             <TouchableOpacity 
               style={styles.menuItem}
               onPress={() => {
@@ -594,76 +604,6 @@ export default function RiderHomeScreen({ route, navigation }) {
             </TouchableOpacity>
             
             <TouchableOpacity 
-              style={styles.menuItem}
-              onPress={() => {
-                setMenuVisible(false);
-                navigation.navigate('PaymentMethods');
-              }}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#8B5CF620' }]}>
-                <MaterialIcon name="payment" size={22} color="#8B5CF6" />
-              </View>
-              <Text style={styles.menuItemText}>Payment Methods</Text>
-              <MaterialIcon name="chevron-right" size={20} color="#999" />
-            </TouchableOpacity>
-            
-            <TouchableOpacity 
-              style={styles.menuItem}
-              onPress={() => {
-                setMenuVisible(false);
-                navigation.navigate('Settings');
-              }}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#EC489920' }]}>
-                <MaterialIcon name="settings" size={22} color="#EC4899" />
-              </View>
-              <Text style={styles.menuItemText}>Settings</Text>
-              <MaterialIcon name="chevron-right" size={20} color="#999" />
-            </TouchableOpacity>
-            
-            <TouchableOpacity 
-              style={styles.menuItem}
-              onPress={() => {
-                setMenuVisible(false);
-                navigation.navigate('HelpSupport');
-              }}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#10B98120' }]}>
-                <MaterialIcon name="help" size={22} color="#10B981" />
-              </View>
-              <Text style={styles.menuItemText}>Help & Support</Text>
-              <MaterialIcon name="chevron-right" size={20} color="#999" />
-            </TouchableOpacity>
-            
-            <TouchableOpacity 
-              style={styles.menuItem}
-              onPress={() => {
-                setMenuVisible(false);
-                navigation.navigate('Privacy');
-              }}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#6B728020' }]}>
-                <MaterialIcon name="privacy-tip" size={22} color="#6B7280" />
-              </View>
-              <Text style={styles.menuItemText}>Privacy Policy</Text>
-              <MaterialIcon name="chevron-right" size={20} color="#999" />
-            </TouchableOpacity>
-            
-            <TouchableOpacity 
-              style={styles.menuItem}
-              onPress={() => {
-                setMenuVisible(false);
-                navigation.navigate('About');
-              }}
-            >
-              <View style={[styles.menuIconContainer, { backgroundColor: '#3B82F620' }]}>
-                <MaterialIcon name="info" size={22} color="#3B82F6" />
-              </View>
-              <Text style={styles.menuItemText}>About</Text>
-              <MaterialIcon name="chevron-right" size={20} color="#999" />
-            </TouchableOpacity>
-            
-            <TouchableOpacity 
               style={[styles.menuItem, styles.sosMenuItem]}
               onPress={() => {
                 setMenuVisible(false);
@@ -688,22 +628,28 @@ export default function RiderHomeScreen({ route, navigation }) {
 
   // RENDER FUNCTIONS
   // UPDATED: Top header with hamburger menu
-  const renderTopHeader = () => (
-    <View style={styles.headerContainer}>
-      <TouchableOpacity 
-        style={styles.menuButton}
-        onPress={() => setMenuVisible(true)}
-      >
-        <MaterialIcon name="menu" size={24} color="#000" />
-      </TouchableOpacity>
-      
-      <View style={styles.timeContainer}>
-        <Text style={styles.timeText}>15:20</Text>
+  const renderTopHeader = () => {
+    const hours = currentTime.getHours().toString().padStart(2, '0');
+    const minutes = currentTime.getMinutes().toString().padStart(2, '0');
+    const formattedTime = `${hours}:${minutes}`;
+
+    return (
+      <View style={styles.headerContainer}>
+        <TouchableOpacity
+          style={styles.menuButton}
+          onPress={() => setMenuVisible(true)}
+        >
+          <MaterialIcon name="menu" size={24} color="#000" />
+        </TouchableOpacity>
+
+        <View style={styles.timeContainer}>
+          <Text style={styles.timeText}>{formattedTime}</Text>
+        </View>
+
+        <View style={styles.placeholder} />
       </View>
-      
-      <View style={styles.placeholder} />
-    </View>
-  );
+    );
+  };
 
   const renderQuickAction = (action, index) => {
     return (
@@ -718,7 +664,8 @@ export default function RiderHomeScreen({ route, navigation }) {
               screen: 'PackageDelivery'
             });
           } else {
-            setShowRideOptions(true);
+            // For 'rides' (Let's get moving), go straight to search
+            navigation.navigate('SearchLocation', { source: 'home' });
           }
         }}
         activeOpacity={0.8}

@@ -405,7 +405,7 @@ export default function DriverVerificationScreen({ navigation, route }) {
         [documentType]: { progress: 10, status: 'uploading' }
       }));
       
-      const API_BASE_URL = Config.API_BASE_URL || 'http://192.168.8.2:3000/api';
+      const API_BASE_URL = Config.API_BASE_URL || 'http://localhost:3000/api';
       console.log('🌐 Using API URL:', API_BASE_URL);
       
       // In dev mode, simulate successful upload
@@ -564,7 +564,7 @@ export default function DriverVerificationScreen({ navigation, route }) {
   };
 
   const testBackendConnection = async () => {
-    const API_BASE_URL = Config.API_BASE_URL || 'http://192.168.8.2:3000/api';
+    const API_BASE_URL = Config.API_BASE_URL || 'http://localhost:3000/api';
     
     Alert.alert('Testing Connection', `Trying to connect to:\n${API_BASE_URL}`);
     
@@ -574,7 +574,7 @@ export default function DriverVerificationScreen({ navigation, route }) {
     } catch (error) {
       Alert.alert(
         '❌ Connection Failed',
-        `Cannot reach server at:\n${API_BASE_URL}\n\nError: ${error.message}\n\nCheck:\n1. Backend is running\n2. Correct IP/port\n3. No firewall blocking`
+        `Cannot reach server at:\n${API_BASE_URL}\n\nError: ${error.message}\n\nCheck:\n1. Backend is running\n2. Correct host/port\n3. No firewall blocking`
       );
     }
   };

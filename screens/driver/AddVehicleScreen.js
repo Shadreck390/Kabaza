@@ -42,6 +42,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import NetInfo from '@react-native-community/netinfo';
 import DocumentPicker from 'react-native-document-picker';
 import ImageResizer from 'react-native-image-resizer';
+import apiClient from '@src/services/api/client';
 
 // FIXED IMPORTS:
 import { addVehicle, updateVehicle, verifyVehicle } from '@store/slices/driverSlice';
@@ -1140,6 +1141,26 @@ export default function AddVehicleScreen({ navigation, route }) {
         location: await LocationService.getCurrentPosition().catch(() => null),
       };
 
+      // Save to the backend before marking the vehicle as submitted locally.
+      if (networkConnected && !isOffline) {
+        try {
+          const response = await apiClient.put('/drivers/setup-vehicle', {
+            make: formData.make,
+            model: formData.model,
+            year: formData.year,
+            plateNumber: formData.plateNumber,
+            color: formData.color,
+            vehicleType: formData.vehicleType,
+          });
+          console.log('✅ Vehicle saved to database:', response.data);
+          vehicleData.databaseId = response.data.vehicleId;
+        } catch (error) {
+          console.error('❌ Failed to save vehicle to DB:', error);
+          Alert.alert('Error', 'Could not save vehicle to database.');
+          return;
+        }
+      }
+
       // Save to Redux
       if (isEditing) {
         dispatch(updateVehicle(vehicleData));
@@ -1150,10 +1171,8 @@ export default function AddVehicleScreen({ navigation, route }) {
       // Save locally
       await saveVehicleLocally(vehicleData);
 
-      // Send to server if connected
-      if (networkConnected && !isOffline) {
-        await saveToServer(vehicleData);
-      } else {
+      // Queue for later sync when offline.
+      if (!networkConnected || isOffline) {
         // Queue for later sync
         await queueForSync(vehicleData);
       }
@@ -1192,31 +1211,6 @@ export default function AddVehicleScreen({ navigation, route }) {
       
     } catch (error) {
       console.error('Local save error:', error);
-    }
-  };
-
-  const saveToServer = async (vehicleData) => {
-    try {
-      const result = await RealTimeService.saveVehicle(vehicleData);
-      
-      if (result.success) {
-        // Emit socket event
-        if (socketConnected) {
-          socketService.emit('vehicle:added', {
-            ...vehicleData,
-            eventType: isEditing ? 'updated' : 'added',
-            timestamp: new Date().toISOString()
-          });
-        }
-        
-        return true;
-      } else {
-        throw new Error(result.message || 'Server save failed');
-      }
-      
-    } catch (error) {
-      console.error('Server save error:', error);
-      throw error;
     }
   };
 

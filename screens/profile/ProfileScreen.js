@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   StyleSheet,
   ScrollView,
-  Switch,
   Alert,
   Image,
   Animated,
@@ -20,6 +19,7 @@ import { CommonActions } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'react-native-image-picker';
+import { apiClient } from '@src/services/api/client';
 
 
 
@@ -46,11 +46,6 @@ const LocationService = {
   stopTracking: async () => {},
 };
 
-const PushNotificationService = {
-  enableNotifications: async () => {},
-  disableNotifications: async () => {},
-};
-
 export default function ProfileScreen({route}) {
   const navigation = useNavigation();
   const dispatch = useDispatch();
@@ -74,8 +69,6 @@ export default function ProfileScreen({route}) {
   });
   
   const [userRole, setUserRole] = useState('rider');
-  const [notifications, setNotifications] = useState(true);
-  const [locationTracking, setLocationTracking] = useState(true);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [socketConnected, setSocketConnected] = useState(false);
@@ -107,11 +100,7 @@ export default function ProfileScreen({route}) {
   }, []);
 
   useEffect(() => {
-    if (auth?.user) {
-      loadUserData();
-    } else {
-      loadFromAsyncStorage();
-    }
+    loadUserData();
   }, [auth?.user, auth?.userRole]);
 
   useEffect(() => {
@@ -137,47 +126,13 @@ export default function ProfileScreen({route}) {
     }).start();
   }, [userRole]);
 
-  const loadFromAsyncStorage = async () => {
-    try {
-      const userStr = await AsyncStorage.getItem('user');
-      const roleStr = await AsyncStorage.getItem('user_role');
-      
-      if (userStr) {
-        const user = JSON.parse(userStr);
-        setUserData(prev => ({
-          ...prev,
-          name: user.name || 'User',
-          phone: user.phone || 'Not provided',
-          email: user.email || 'Not provided',
-          profilePicture: user.profilePicture || null,
-          joinedDate: user.createdAt ? formatDate(user.createdAt) : 'January 2024',
-        }));
-      }
-      
-      if (roleStr) {
-        setUserRole(roleStr);
-      }
-    } catch (error) {
-      console.error('Error loading from AsyncStorage:', error);
-    }
-  };
-
   const initializeProfile = async () => {
     try {
       setLoading(true);
       
       await socketService.connect();
       setSocketConnected(true);
-      
-      await loadUserData();
-      
-      const settings = await AsyncStorage.getItem('user_settings');
-      if (settings) {
-        const parsed = JSON.parse(settings);
-        setNotifications(parsed.notifications || true);
-        setLocationTracking(parsed.locationTracking || true);
-      }
-      
+
       startRealTimeUpdates();
       
       setLoading(false);
@@ -189,46 +144,68 @@ export default function ProfileScreen({route}) {
   };
 
   const loadUserData = async () => {
-    const currentUser = auth?.user || {};
-    const currentRole = auth?.userRole || 'rider';
-    
-    let statsData = {};
-    if (currentRole === 'driver' && driver) {
-      statsData = {
-        totalRides: driver?.completedRides || 0,
-        totalEarnings: driver?.totalEarnings || 0,
-        rating: driver?.rating || 0,
-        todayEarnings: driver?.todayEarnings || 0,
-        weeklyEarnings: driver?.weeklyEarnings || 0,
-        rideStreak: driver?.rideStreak || 0,
-        onlineHours: driver?.onlineHours || 0,
+    try {
+      const storedUserStr = await AsyncStorage.getItem('user_data');
+      const storedUser = storedUserStr ? JSON.parse(storedUserStr) : null;
+      let backendUser = null;
+
+      try {
+        const profileResponse = await apiClient.get('/auth/profile');
+        backendUser = profileResponse.data?.user || profileResponse.data;
+      } catch (error) {
+        console.log('Could not fetch user profile:', error.message);
+      }
+
+      const currentUser = {
+        ...(storedUser || {}),
+        ...(auth?.user || {}),
+        ...(backendUser || {}),
       };
-    } else if (currentRole === 'rider' && rider) {
-      statsData = {
-        totalRides: rider?.totalRides || 0,
+      const currentRole = currentUser.role || auth?.userRole || 'rider';
+
+      const statsData = {
+        totalRides: 0,
         totalEarnings: 0,
-        rating: rider?.rating || 0,
+        rating: 0,
         todayEarnings: 0,
         weeklyEarnings: 0,
-        rideStreak: rider?.rideStreak || 0,
+        rideStreak: 0,
         onlineHours: 0,
       };
+
+      if (currentRole === 'driver' && currentUser.id) {
+        try {
+          const [earningsResponse, ridesResponse] = await Promise.all([
+            apiClient.get('/drivers/earnings/today'),
+            apiClient.get('/drivers/rides/completed/today'),
+          ]);
+
+          statsData.totalEarnings = earningsResponse.data.total || 0;
+          statsData.todayEarnings = earningsResponse.data.total || 0;
+          statsData.totalRides = ridesResponse.data.count || 0;
+        } catch (error) {
+          console.log('Could not fetch driver stats:', error.message);
+        }
+      }
+
+      const createdAt = currentUser.created_at || currentUser.createdAt;
+      const data = {
+        name: currentUser.full_name || currentUser.name || 'User',
+        phone: currentUser.phone || 'Not provided',
+        email: currentUser.email || 'Not provided',
+        profilePicture: currentUser.profile_image || currentUser.profilePicture || null,
+        joinedDate: createdAt ? formatDate(createdAt) : 'January 2024',
+        role: currentRole,
+        authMethod: currentUser.authMethod || 'phone',
+        ...statsData,
+      };
+
+      setUserData(data);
+      setUserRole(currentRole);
+      setStats(statsData);
+    } catch (error) {
+      console.error('Error loading user data:', error);
     }
-    
-    const data = {
-      name: currentUser?.name || 'User',
-      phone: currentUser?.phone || 'Not provided',
-      email: currentUser?.email || 'Not provided',
-      profilePicture: currentUser?.profilePicture || null,
-      joinedDate: currentUser?.createdAt ? formatDate(currentUser.createdAt) : 'January 2024',
-      role: currentRole,
-      authMethod: currentUser?.authMethod || 'phone',
-      ...statsData,
-    };
-    
-    setUserData(data);
-    setUserRole(currentRole);
-    setStats(statsData);
   };
 
   const setupRealTimeListeners = () => {
@@ -420,7 +397,6 @@ export default function ProfileScreen({route}) {
     AsyncStorage.setItem('user_role', newRole);
     
     if (newRole === 'driver') {
-      setLocationTracking(true);
       LocationService.startTracking();
     }
     
@@ -542,48 +518,6 @@ export default function ProfileScreen({route}) {
     }
   };
 
-  const handleNotificationToggle = async (value) => {
-    setNotifications(value);
-    
-    socketService.emit('settings:update', {
-      userId: auth?.user?.id,
-      notifications: value,
-      timestamp: new Date().toISOString(),
-    });
-    
-    await AsyncStorage.setItem('user_settings', JSON.stringify({
-      notifications: value,
-      locationTracking,
-    }));
-    
-    if (value) {
-      await PushNotificationService.enableNotifications();
-    } else {
-      await PushNotificationService.disableNotifications();
-    }
-  };
-
-  const handleLocationTrackingToggle = async (value) => {
-    setLocationTracking(value);
-    
-    socketService.emit('settings:update', {
-      userId: auth?.user?.id,
-      locationTracking: value,
-      timestamp: new Date().toISOString(),
-    });
-    
-    await AsyncStorage.setItem('user_settings', JSON.stringify({
-      notifications,
-      locationTracking: value,
-    }));
-    
-    if (value) {
-      await LocationService.startTracking();
-    } else {
-      await LocationService.stopTracking();
-    }
-  };
-
   const handleLogout = async () => {
     Alert.alert(
       'Logout',
@@ -613,46 +547,6 @@ export default function ProfileScreen({route}) {
               );
             } catch (error) {
               console.error('Logout error:', error);
-            }
-          }
-        }
-      ]
-    );
-  };
-
-  const handleDeleteAccount = async () => {
-    Alert.alert(
-      'Delete Account',
-      'Are you sure you want to delete your account? This action cannot be undone.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'Delete', 
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              setLoading(true);
-              
-              // Call API to delete account
-              // await api.deleteAccount(auth?.user?.id);
-              
-              await AsyncStorage.multiRemove(['user', 'user_role', 'user_settings', 'token']);
-              
-              socketService.disconnect();
-              await LocationService.stopTracking();
-              RealTimeService.cleanup();
-              
-              navigation.dispatch(
-                CommonActions.reset({
-                  index: 0,
-                  routes: [{ name: 'PhoneOrGoogle' }],
-                })
-              );
-            } catch (error) {
-              console.error('Delete account error:', error);
-              Alert.alert('Error', 'Failed to delete account. Please try again.');
-            } finally {
-              setLoading(false);
             }
           }
         }
@@ -1018,84 +912,6 @@ export default function ProfileScreen({route}) {
           </TouchableOpacity>
         </View>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Real-Time Preferences</Text>
-          
-          <View style={styles.menuItem}>
-            <View style={styles.menuLeft}>
-              <View style={[styles.menuIconContainer, { backgroundColor: '#e8f5e8' }]}>
-                <Icon name="bell" size={18} color="#4CAF50" />
-              </View>
-              <View>
-                <Text style={styles.menuText}>Notifications</Text>
-                <Text style={styles.menuSubtext}>
-                  {socketConnected ? 'Real-time updates enabled' : 'Will sync when online'}
-                </Text>
-              </View>
-            </View>
-            <Switch
-              value={notifications}
-              onValueChange={handleNotificationToggle}
-              trackColor={{ false: '#f0f0f0', true: '#c8e6c9' }}
-              thumbColor={notifications ? '#6c3' : '#f5f5f5'}
-              ios_backgroundColor="#f0f0f0"
-            />
-          </View>
-
-          <View style={styles.menuItem}>
-            <View style={styles.menuLeft}>
-              <View style={[styles.menuIconContainer, { backgroundColor: '#e8f5e8' }]}>
-                <Icon name="map-marker" size={18} color="#4CAF50" />
-              </View>
-              <View>
-                <Text style={styles.menuText}>Location Tracking</Text>
-                <Text style={styles.menuSubtext}>
-                  {locationTracking ? 'Live location sharing' : 'Location sharing off'}
-                </Text>
-              </View>
-            </View>
-            <Switch
-              value={locationTracking}
-              onValueChange={handleLocationTrackingToggle}
-              trackColor={{ false: '#f0f0f0', true: '#c8e6c9' }}
-              thumbColor={locationTracking ? '#6c3' : '#f5f5f5'}
-              ios_backgroundColor="#f0f0f0"
-            />
-          </View>
-
-          <TouchableOpacity 
-            style={styles.menuItem}
-            onPress={() => navigation.navigate('Settings')}
-          >
-            <View style={styles.menuLeft}>
-              <View style={[styles.menuIconContainer, { backgroundColor: '#e8f5e8' }]}>
-                <Icon name="language" size={18} color="#4CAF50" />
-              </View>
-              <Text style={styles.menuText}>Language</Text>
-            </View>
-            <View style={styles.valueContainer}>
-              <Text style={styles.valueText}>English</Text>
-              <Icon name="chevron-right" size={16} color="#999" />
-            </View>
-          </TouchableOpacity>
-
-          <TouchableOpacity 
-            style={styles.menuItem}
-            onPress={() => navigation.navigate('Settings')}
-          >
-            <View style={styles.menuLeft}>
-              <View style={[styles.menuIconContainer, { backgroundColor: '#e8f5e8' }]}>
-                <Icon name="money" size={18} color="#4CAF50" />
-              </View>
-              <Text style={styles.menuText}>Currency</Text>
-            </View>
-            <View style={styles.valueContainer}>
-              <Text style={styles.valueText}>MWK - Malawian Kwacha</Text>
-              <Icon name="chevron-right" size={16} color="#999" />
-            </View>
-          </TouchableOpacity>
-        </View>
-
         {profileUpdates.length > 0 && (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Recent Updates</Text>
@@ -1160,36 +976,6 @@ export default function ProfileScreen({route}) {
                 <Icon name="info-circle" size={18} color="#4CAF50" />
               </View>
               <Text style={styles.menuText}>About Kabaza</Text>
-            </View>
-            <Icon name="chevron-right" size={16} color="#999" />
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Account</Text>
-          
-          <TouchableOpacity 
-            style={styles.menuItem}
-            onPress={() => navigation.navigate('Settings')}
-          >
-            <View style={styles.menuLeft}>
-              <View style={[styles.menuIconContainer, { backgroundColor: '#e8f5e8' }]}>
-                <Icon name="cog" size={18} color="#4CAF50" />
-              </View>
-              <Text style={styles.menuText}>Settings</Text>
-            </View>
-            <Icon name="chevron-right" size={16} color="#999" />
-          </TouchableOpacity>
-          
-          <TouchableOpacity 
-            style={styles.menuItem}
-            onPress={handleDeleteAccount}
-          >
-            <View style={styles.menuLeft}>
-              <View style={[styles.menuIconContainer, { backgroundColor: '#fff0f0' }]}>
-                <Icon name="trash" size={18} color="#ff6b6b" />
-              </View>
-              <Text style={[styles.menuText, { color: '#666' }]}>Delete Account</Text>
             </View>
             <Icon name="chevron-right" size={16} color="#999" />
           </TouchableOpacity>

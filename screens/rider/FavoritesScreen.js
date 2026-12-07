@@ -18,7 +18,6 @@ import {
 import { MaterialIconFallback as MaterialIcon } from '@src/utils/iconUtils';
 import LinearGradient from 'react-native-linear-gradient';
 import { useNavigation } from '@react-navigation/native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const { width, height } = Dimensions.get('window');
 
@@ -92,7 +91,11 @@ export default function FavoritesScreen() {
       }),
     ]).start();
 
-    loadFavorites();
+    loadFavorites().then(loaded => {
+      if (!loaded) {
+        Alert.alert('Error', 'Could not load favorites. Please try again.');
+      }
+    });
   }, []);
 
   useEffect(() => {
@@ -154,54 +157,30 @@ export default function FavoritesScreen() {
 
   const loadFavorites = async () => {
     try {
-      const saved = await AsyncStorage.getItem('user_favorites');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        setFavorites(parsed);
-        setFilteredFavorites(parsed);
-      } else {
-        const defaultFavorites = [
-          {
-            id: '1',
-            name: 'Home',
-            address: '123 Mchinji Road, Area 3, Lilongwe',
-            type: FAVORITE_TYPES.HOME,
-            coordinates: { latitude: -13.9583, longitude: 33.7689 },
-            createdAt: '2024-01-01',
-          },
-          {
-            id: '2',
-            name: 'Work',
-            address: 'Lilongwe City Mall, M1 Road',
-            type: FAVORITE_TYPES.WORK,
-            coordinates: { latitude: -13.9772, longitude: 33.7720 },
-            createdAt: '2024-01-02',
-          },
-          {
-            id: '3',
-            name: 'Gym',
-            address: 'Fitness World, Old Town',
-            type: FAVORITE_TYPES.OTHER,
-            coordinates: { latitude: -13.9700, longitude: 33.7750 },
-            createdAt: '2024-01-03',
-          },
-        ];
-        setFavorites(defaultFavorites);
-        setFilteredFavorites(defaultFavorites);
-        await AsyncStorage.setItem('user_favorites', JSON.stringify(defaultFavorites));
-      }
-    } catch (error) {
-      console.error('Error loading favorites:', error);
-    }
-  };
+      const { apiClient } = await import('@src/services/api/client');
+      const response = await apiClient.get('/favorites');
+      const fetchedFavorites = response.data.favorites || [];
+      const formattedFavorites = fetchedFavorites.map(favorite => ({
+        id: String(favorite.id),
+        name: favorite.name,
+        address: favorite.address,
+        type: favorite.icon === 'home'
+          ? FAVORITE_TYPES.HOME
+          : favorite.icon === 'work'
+            ? FAVORITE_TYPES.WORK
+            : FAVORITE_TYPES.OTHER,
+        coordinates: favorite.coordinates,
+        createdAt: favorite.created_at
+          ? new Date(favorite.created_at).toISOString().split('T')[0]
+          : new Date().toISOString().split('T')[0],
+      }));
 
-  const saveFavorites = async (updatedFavorites) => {
-    try {
-      await AsyncStorage.setItem('user_favorites', JSON.stringify(updatedFavorites));
-      setFavorites(updatedFavorites);
-      setFilteredFavorites(updatedFavorites);
+      setFavorites(formattedFavorites);
+      setFilteredFavorites(formattedFavorites);
+      return true;
     } catch (error) {
-      console.error('Error saving favorites:', error);
+      console.error('Error loading favorites from API:', error);
+      return false;
     }
   };
 
@@ -244,82 +223,85 @@ export default function FavoritesScreen() {
   };
 
   const handleSaveFavorite = async () => {
-  // ✅ Add coordinates validation
-  if (!newFavorite.name.trim() || !newFavorite.address.trim()) {
-    Alert.alert('Error', 'Please enter name and address');
-    return;
-  }
-  
-  // ✅ Check if coordinates are missing
-  if (!newFavorite.coordinates) {
-    Alert.alert(
-      'Location Required',
-      'Please select a location on the map or enter valid coordinates',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'Choose Location', 
-          onPress: () => {
-            // Navigate to map to pick location
-            closeModal();
-            setTimeout(() => {
-              navigation.navigate('SearchLocation', {
-                onLocationSelect: (location) => {
-                  setNewFavorite({
-                    ...newFavorite,
-                    address: location.address,
-                    coordinates: location.coordinates,
-                  });
-                  openModal();
-                },
-              });
-            }, 300);
-          }
-        }
-      ]
-    );
-    return;
-  }
+    if (!newFavorite.name.trim() || !newFavorite.address.trim()) {
+      Alert.alert('Error', 'Please enter name and address');
+      return;
+    }
 
-  let updatedFavorites;
-  
-  if (editingFavorite) {
-    updatedFavorites = favorites.map(fav =>
-      fav.id === editingFavorite ? { ...newFavorite, id: editingFavorite } : fav
-    );
-  } else {
-    const newId = Date.now().toString();
-    updatedFavorites = [
-      ...favorites,
-      {
-        ...newFavorite,
-        id: newId,
-        createdAt: new Date().toISOString().split('T')[0],
-      },
-    ];
-  }
+    if (!newFavorite.coordinates) {
+      Alert.alert(
+        'Location Required',
+        'Please select a location on the map or enter valid coordinates',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Choose Location',
+            onPress: () => {
+              closeModal();
+              setTimeout(() => {
+                navigation.navigate('SearchLocation', {
+                  onLocationSelect: location => {
+                    setNewFavorite({
+                      ...newFavorite,
+                      address: location.address,
+                      coordinates: location.coordinates,
+                    });
+                    openModal();
+                  },
+                });
+              }, 300);
+            },
+          },
+        ]
+      );
+      return;
+    }
 
-  await saveFavorites(updatedFavorites);
-  closeModal();
-  
-  // Success animation
-  Animated.sequence([
-    Animated.spring(searchBarScale, {
-      toValue: 1.05,
-      useNativeDriver: true,
-      tension: 200,
-      friction: 3,
-    }),
-    Animated.spring(searchBarScale, {
-      toValue: 1,
-      useNativeDriver: true,
-      tension: 200,
-      friction: 3,
-    }),
-  ]).start();
-  
-  Alert.alert('Success', editingFavorite ? 'Favorite updated' : 'Favorite added');
-};
+    try {
+      const { apiClient } = await import('@src/services/api/client');
+      await apiClient.post('/favorites', {
+        name: newFavorite.name,
+        address: newFavorite.address,
+        coordinates: newFavorite.coordinates,
+        icon: newFavorite.type === FAVORITE_TYPES.HOME
+          ? 'home'
+          : newFavorite.type === FAVORITE_TYPES.WORK
+            ? 'work'
+            : 'star',
+      });
+
+      const favoritesLoaded = await loadFavorites();
+      closeModal();
+
+      Animated.sequence([
+        Animated.spring(searchBarScale, {
+          toValue: 1.05,
+          useNativeDriver: true,
+          tension: 200,
+          friction: 3,
+        }),
+        Animated.spring(searchBarScale, {
+          toValue: 1,
+          useNativeDriver: true,
+          tension: 200,
+          friction: 3,
+        }),
+      ]).start();
+
+      Alert.alert(
+        favoritesLoaded ? 'Success' : 'Favorite saved',
+        favoritesLoaded
+          ? editingFavorite
+            ? 'New favorite added; the original favorite was kept.'
+            : 'Favorite added'
+          : 'Favorite was saved, but the list could not be refreshed.'
+      );
+      setEditingFavorite(null);
+    } catch (error) {
+      console.error('Error saving favorite to API:', error);
+      Alert.alert('Error', 'Could not save favorite. Please try again.');
+    }
+  };
 
   const handleDeleteFavorite = (id) => {
     Alert.alert(
@@ -331,27 +313,36 @@ export default function FavoritesScreen() {
           text: 'Delete',
           style: 'destructive',
           onPress: async () => {
-            // Animate card removal
-            const index = favorites.findIndex(fav => fav.id === id);
-            if (index >= 0 && cardAnimations.current[index]) {
-              Animated.parallel([
-                Animated.timing(cardAnimations.current[index].scale, {
-                  toValue: 0.8,
-                  duration: 200,
-                  useNativeDriver: true,
-                }),
-                Animated.timing(cardAnimations.current[index].opacity, {
-                  toValue: 0,
-                  duration: 200,
-                  useNativeDriver: true,
-                }),
-              ]).start(() => {
-                const updatedFavorites = favorites.filter(fav => fav.id !== id);
-                saveFavorites(updatedFavorites);
-              });
-            } else {
-              const updatedFavorites = favorites.filter(fav => fav.id !== id);
-              saveFavorites(updatedFavorites);
+            try {
+              const { apiClient } = await import('@src/services/api/client');
+              await apiClient.delete(`/favorites/${id}`);
+
+              const index = favorites.findIndex(favorite => favorite.id === id);
+              if (index >= 0 && cardAnimations.current[index]) {
+                Animated.parallel([
+                  Animated.timing(cardAnimations.current[index].scale, {
+                    toValue: 0.8,
+                    duration: 200,
+                    useNativeDriver: true,
+                  }),
+                  Animated.timing(cardAnimations.current[index].opacity, {
+                    toValue: 0,
+                    duration: 200,
+                    useNativeDriver: true,
+                  }),
+                ]).start(async () => {
+                  if (!(await loadFavorites())) {
+                    Alert.alert('Error', 'Favorite was deleted, but the list could not be refreshed.');
+                  }
+                });
+              } else {
+                if (!(await loadFavorites())) {
+                  Alert.alert('Error', 'Favorite was deleted, but the list could not be refreshed.');
+                }
+              }
+            } catch (error) {
+              console.error('Error deleting favorite from API:', error);
+              Alert.alert('Error', 'Could not delete favorite. Please try again.');
             }
           },
         },
@@ -506,7 +497,7 @@ export default function FavoritesScreen() {
 
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>
-                {editingFavorite ? 'Edit Favorite' : 'Add Favorite'}
+                {editingFavorite ? 'Add as New Favorite' : 'Add Favorite'}
               </Text>
               <TouchableOpacity 
                 onPress={closeModal}
@@ -696,7 +687,7 @@ export default function FavoritesScreen() {
                   end={{ x: 1, y: 1 }}
                 >
                   <Text style={styles.saveButtonText}>
-                    {editingFavorite ? 'Update' : 'Save'}
+                    {editingFavorite ? 'Add as New' : 'Save'}
                   </Text>
                 </LinearGradient>
               </TouchableOpacity>

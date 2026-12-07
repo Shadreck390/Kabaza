@@ -54,7 +54,7 @@ export default function RoleSelectionScreen({ navigation, route }) {
   // Role options with images
   const roleOptions = [
     {
-      id: 'passenger',
+      id: 'rider',
       title: 'Continue as Passenger',
       description: 'Book Rides and get around Town',
       icon: 'directions-car',
@@ -325,7 +325,7 @@ export default function RoleSelectionScreen({ navigation, route }) {
       // ✅✅✅ FIXED: Navigation with proper screens
       console.log('🚀 [DEBUG] Navigating to next screen...');
       setTimeout(() => {
-        if (role === 'passenger') {
+        if (role === 'rider') {
           console.log('🧭 [DEBUG] Navigating to RiderStack...');
           navigation.replace('RiderStack', { 
             userData,

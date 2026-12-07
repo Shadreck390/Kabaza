@@ -6,7 +6,7 @@ import { Platform } from 'react-native';
 // Base URL - Update with your actual API URL
 const API_BASE_URL = Platform.select({
   ios: 'http://localhost:3000/api',
-  android: 'http://10.132.28.190:3000/api',
+  android: 'http://localhost:3000/api',
   default: 'http://localhost:3000/api', // For web/other platforms
 });
 

@@ -159,6 +159,7 @@ export default function RideWaitingScreen({ route, navigation }) {
       pollInterval = setInterval(async () => {
         try {
           const { apiClient } = await import('@src/services/api/client');
+          console.log('📡 POLLING WITH RIDE ID:', rideId);
           const response = await apiClient.get(`/rides/${rideId}`);
           const ride = response.data;
 
@@ -209,7 +210,12 @@ export default function RideWaitingScreen({ route, navigation }) {
             clearInterval(pollInterval);
           }
         } catch (error) {
-          console.error('❌ Polling error:', error.message);
+          console.log('❌ REAL POLLING ERROR:', {
+            message: error.message,
+            status: error.response?.status,
+            data: error.response?.data,
+            url: error.config?.url,
+          });
         }
       }, 3000);
     }
