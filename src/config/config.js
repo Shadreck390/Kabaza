@@ -112,7 +112,7 @@ export const API_CONFIG = {
     DRIVER: {
       NEARBY: '/drivers/nearby',
       AVAILABILITY: '/drivers/availability',
-      EARNINGS: '/drivers/earnings',
+      EARNINGS: '/earnings',
       STATS: '/drivers/stats',
       LOCATIONS: '/drivers/locations',
     },

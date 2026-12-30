@@ -27,7 +27,8 @@ const AnimatedView = Animated.createAnimatedComponent(View);
 const AnimatedLinearGradient = Animated.createAnimatedComponent(LinearGradient);
 
 export default function OtpVerificationScreen({ navigation, route }) {
-  const { phoneNumber, socialUserInfo, authMethod } = route.params || {};
+  const { phoneNumber, socialUserInfo, authMethod, chosenRole, role } = route.params || {};
+  const requestedRole = chosenRole || role || 'rider';
 
   // Animation values
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -194,7 +195,7 @@ export default function OtpVerificationScreen({ navigation, route }) {
     ]).start();
 
     try {
-      const result = await AuthAPI.verifyOTP(phoneNumber, otpString);
+      const result = await AuthAPI.verifyOTP(phoneNumber, otpString, requestedRole);
 
       if (!result.success) {
         Alert.alert('Verification Failed', result.message || 'Invalid OTP');

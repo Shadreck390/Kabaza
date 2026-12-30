@@ -128,7 +128,13 @@ export const calculateFare = (distance, duration, vehicleType, surgeMultiplier =
       total: Math.round(totalFare)
     }
   };
+
 };
+
+export function formatPrice(amount) {
+  const n = Math.round(Number(amount) || 0);
+  return `MK ${n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
+}
 
 /**
  * Calculate cancellation fee
@@ -750,6 +756,7 @@ export default {
   calculateDistance,
   calculateETA,
   calculateFare,
+  formatPrice,
   calculateCancellationFee,
   
   // Status utilities

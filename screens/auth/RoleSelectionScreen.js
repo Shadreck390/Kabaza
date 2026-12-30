@@ -24,6 +24,7 @@ import { useDispatch } from 'react-redux';
 // Import storage functions
 import { saveUserData, saveUserRole, getUserData } from '@utils/userStorage';
 import { loginSuccess } from '@store/slices/authSlice';
+import apiClient from '@src/services/api/client';
 
 const { width, height } = Dimensions.get('window');
 const AnimatedView = Animated.createAnimatedComponent(View);
@@ -321,6 +322,15 @@ export default function RoleSelectionScreen({ navigation, route }) {
         role: role,
         location: userLocation,
       }));
+
+      try {
+        await apiClient.put('/auth/role', { role });
+      } catch (roleUpdateError) {
+        console.error(
+          '❌ Failed to save selected role to server:',
+          roleUpdateError.response?.data || roleUpdateError.message
+        );
+      }
 
       // ✅✅✅ FIXED: Navigation with proper screens
       console.log('🚀 [DEBUG] Navigating to next screen...');

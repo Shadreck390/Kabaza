@@ -66,11 +66,15 @@ import {
 } from '@store/slices/driverSlice';
 import RealTimeService from '@services/realtime/RealTimeService';
 import LocationService from '@services/location/LocationService';
-import socketService from '@services/socket/socketService';
+let socketService;
+try {
+  socketService = require('@services/socket/socketService').default || { isConnected: false };
+} catch (e) {
+  socketService = { isConnected: false };
+}
 import { uploadProfileImage, updateDriverSettings } from '@services/api/driverAPI';
 import { formatCurrency, formatPhoneNumber } from '@utils/formatters';
 import { checkAppVersion } from '@utils/versionCheck';
-import { requestMultiplePermissions } from '@utils/permissions';
 
 // Constants
 const PROFILE_IMAGE_SIZE = 120;
@@ -248,34 +252,15 @@ export default function DriverProfileScreen({ navigation, route }) {
   const requestPermissions = async () => {
     try {
       if (Platform.OS === 'android') {
-        const permissions = [
+        const results = await PermissionsAndroid.requestMultiple([
           PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
-          PermissionsAndroid.PERMISSIONS.ACCESS_BACKGROUND_LOCATION,
-          PermissionsAndroid.PERMISSIONS.CAMERA,
-          PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE,
-          PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
-        ];
-        
-        const granted = await requestMultiplePermissions(permissions, {
-          location: {
-            title: 'Location Permission',
-            message: 'Kabaza needs location access to show ride requests and navigate',
-          },
-          camera: {
-            title: 'Camera Permission',
-            message: 'Allow Kabaza to access your camera for profile photos',
-          },
-        });
-        
-        if (!granted.location) {
-          Alert.alert(
-            'Location Required',
-            'Location access is required for ride requests. Please enable it in settings.',
-            [
-              { text: 'Cancel', style: 'cancel' },
-              { text: 'Open Settings', onPress: () => Linking.openSettings() }
-            ]
-          );
+          PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
+        ]);
+        const deniedPermissions = Object.entries(results)
+          .filter(([, result]) => result !== PermissionsAndroid.RESULTS.GRANTED)
+          .map(([permission]) => permission);
+        if (deniedPermissions.length > 0) {
+          console.warn('Some permissions were not granted:', deniedPermissions);
         }
       }
     } catch (error) {
@@ -347,7 +332,7 @@ export default function DriverProfileScreen({ navigation, route }) {
       }
       
       // Check socket connection
-      const isSocketConnected = await socketService.isConnected();
+      const isSocketConnected = Boolean(socketService.isConnected);
       setSocketConnected(isSocketConnected);
       
       // Check location tracking status
@@ -432,6 +417,8 @@ export default function DriverProfileScreen({ navigation, route }) {
 
   // Setup real-time listeners
   const setupRealTimeListeners = () => {
+    if (typeof socketService.on !== 'function') return;
+
     // Profile updates
     socketService.on('driver:profile:updated', handleProfileUpdate);
     
@@ -449,7 +436,9 @@ export default function DriverProfileScreen({ navigation, route }) {
     socketService.on('ride:cancelled', handleRideCancelled);
     
     // Connection status
-    socketService.onConnectionChange(handleConnectionChange);
+    if (typeof socketService.onConnectionChange === 'function') {
+      socketService.onConnectionChange(handleConnectionChange);
+    }
     
     // Settings sync from other devices
     socketService.on('driver:settings:sync', handleSettingsSync);
@@ -457,14 +446,18 @@ export default function DriverProfileScreen({ navigation, route }) {
 
   // Cleanup listeners
   const cleanupRealTimeListeners = () => {
-    socketService.off('driver:profile:updated');
-    socketService.off('driver:earnings:updated');
-    socketService.off('driver:status:updated');
-    socketService.off('driver:documents:updated');
-    socketService.off('ride:completed');
-    socketService.off('ride:cancelled');
-    socketService.offConnectionChange();
-    socketService.off('driver:settings:sync');
+    if (typeof socketService.off === 'function') {
+      socketService.off('driver:profile:updated');
+      socketService.off('driver:earnings:updated');
+      socketService.off('driver:status:updated');
+      socketService.off('driver:documents:updated');
+      socketService.off('ride:completed');
+      socketService.off('ride:cancelled');
+      socketService.off('driver:settings:sync');
+    }
+    if (typeof socketService.offConnectionChange === 'function') {
+      socketService.offConnectionChange();
+    }
   };
 
   // Handle profile update from server
@@ -706,7 +699,7 @@ export default function DriverProfileScreen({ navigation, route }) {
         { text: 'OK' },
         {
           text: 'Try Reconnect',
-          onPress: () => socketService.reconnect(),
+          onPress: () => socketService.reconnect?.(),
         },
       ]
     );
@@ -952,7 +945,7 @@ export default function DriverProfileScreen({ navigation, route }) {
       
       if (response.success) {
         // Update via socket
-        socketService.emit('driver:profile:image:updated', {
+        socketService.emit?.('driver:profile:image:updated', {
           imageUrl: response.imageUrl,
           driverId: profileData.id,
         });
@@ -993,7 +986,7 @@ export default function DriverProfileScreen({ navigation, route }) {
       await handleStatusChange('offline');
       
       // Disconnect services
-      socketService.disconnect();
+      socketService.disconnect?.();
       RealTimeService.cleanup();
       LocationService.cleanup();
       
@@ -1032,7 +1025,7 @@ export default function DriverProfileScreen({ navigation, route }) {
     await AsyncStorage.setItem('driver_settings', JSON.stringify(newSettings));
     
     // Send to server
-    socketService.emit('driver:settings:update', { [key]: value });
+    socketService.emit?.('driver:settings:update', { [key]: value });
     
     // Apply setting changes
     if (key === 'locationSharing') {
@@ -1071,7 +1064,7 @@ export default function DriverProfileScreen({ navigation, route }) {
       
       if (response.success) {
         // Update via socket
-        socketService.emit('driver:profile:update', profileData);
+        socketService.emit?.('driver:profile:update', profileData);
         
         // Save locally
         await saveProfileToStorage(profileData);
@@ -1144,9 +1137,17 @@ export default function DriverProfileScreen({ navigation, route }) {
   // Menu items
   const menuItems = [
     {
+      title: 'My Requests',
+      icon: 'bell',
+      onPress: () => navigation.navigate('RideRequests'),
+      showArrow: true,
+      color: '#06C167',
+      description: 'View available ride requests',
+    },
+    {
       title: 'Vehicle Information',
       icon: 'car',
-      onPress: () => navigation.navigate('VehicleInfo', { vehicle: profileData.vehicle }),
+      onPress: () => navigation.navigate('Vehicle', { vehicle: profileData.vehicle }),
       showArrow: true,
       color: '#4A90E2',
       description: 'Manage vehicle details',
@@ -1154,7 +1155,7 @@ export default function DriverProfileScreen({ navigation, route }) {
     {
       title: 'Documents',
       icon: 'file-text',
-      onPress: () => navigation.navigate('DriverDocumentsScreen'),
+      onPress: () => navigation.navigate('DriverDocuments'),
       showArrow: true,
       color: '#F5A623',
       description: 'Upload & verify documents',
@@ -1163,7 +1164,7 @@ export default function DriverProfileScreen({ navigation, route }) {
     {
       title: 'Bank & Payments',
       icon: 'bank',
-      onPress: () => navigation.navigate('BankDetails'),
+      onPress: () => navigation.navigate('Payout'),
       showArrow: true,
       color: '#7ED321',
       description: 'Manage payment methods',
@@ -1171,7 +1172,7 @@ export default function DriverProfileScreen({ navigation, route }) {
     {
       title: 'Earnings Dashboard',
       icon: 'bar-chart',
-      onPress: () => navigation.navigate('EarningsScreen'),
+      onPress: () => navigation.navigate('DriverTabs', { screen: 'Earnings' }),
       showArrow: true,
       color: '#BD10E0',
       description: 'View earnings analytics',
@@ -1187,7 +1188,7 @@ export default function DriverProfileScreen({ navigation, route }) {
     {
       title: 'Help & Support',
       icon: 'question-circle',
-      onPress: () => navigation.navigate('HelpSupport'),
+      onPress: () => navigation.navigate('DriverSupport'),
       showArrow: true,
       color: '#F8E71C',
       description: 'Get help & contact support',

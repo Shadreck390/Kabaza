@@ -90,13 +90,14 @@ class AuthAPI {
   /**
    * Verify OTP
    */
-  static verifyOTP = async (phone, otp) => {
+  static verifyOTP = async (phone, otp, role = 'rider') => {
     try {
       console.log('🔢 Verifying OTP:', { phone, otpLength: otp?.length });
       
       const response = await apiClient.post('/auth/verify-otp', {
         phone,
-        otp
+        otp,
+        role,
       });
       
       const responseData = response.data;

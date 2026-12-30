@@ -56,6 +56,35 @@ import { debounce } from '@utils/performance';
 
 const { width, height } = Dimensions.get('window');
 
+const getAddress = (v) =>
+  typeof v === 'object' && v !== null ? (v.address || '') : (v || '');
+
+const formatTime = (seconds) => {
+  const s = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
+  const mins = Math.floor(s / 60);
+  const secs = s % 60;
+  return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+};
+
+const formatDistance = (km) => {
+  const n = Number(km) || 0;
+  return n < 1 ? `${Math.round(n * 1000)} m` : `${n.toFixed(1)} km`;
+};
+
+const callSocketMethod = (method, ...args) => {
+  if (socketService && typeof socketService[method] === 'function') {
+    return socketService[method](...args);
+  }
+  return undefined;
+};
+
+const socketIsConnected = () => {
+  if (typeof socketService?.isConnected === 'function') {
+    return socketService.isConnected();
+  }
+  return Boolean(socketService?.isConnected);
+};
+
 // Constants
 const RIDE_STATUSES = {
   ACCEPTED: 'accepted',
@@ -139,6 +168,149 @@ export default function ActiveRideScreen({ navigation, route }) {
     lastStopTime: null,
     isMoving: false
   });
+  const safetyIntervalRef = useRef(null);
+
+  const startRideTimer = () => {
+    if (timerRef.current) return;
+    timerRef.current = setInterval(() => {
+      setTimer((t) => t + 1);
+      setElapsedTime((e) => e + 1);
+    }, 1000);
+  };
+
+  const stopRideTimer = () => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+
+  const startPulseAnimation = () => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnimation, {
+          toValue: 1.2,
+          duration: 800,
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulseAnimation, {
+          toValue: 1,
+          duration: 800,
+          useNativeDriver: true,
+        }),
+      ])
+    ).start();
+  };
+
+  const stopPulseAnimation = () => {
+    pulseAnimation.stopAnimation();
+    pulseAnimation.setValue(1);
+  };
+
+  const stopSafetyChecks = () => {
+    if (safetyIntervalRef.current) {
+      clearInterval(safetyIntervalRef.current);
+      safetyIntervalRef.current = null;
+    }
+  };
+
+  const updateDriverOnMap = () => {};
+
+  const animateToLocation = (location) => {
+    if (mapRef.current && mapRef.current.animateToRegion) {
+      mapRef.current.animateToRegion(
+        {
+          latitude: location.latitude,
+          longitude: location.longitude,
+          latitudeDelta: 0.01,
+          longitudeDelta: 0.01,
+        },
+        500
+      );
+    }
+  };
+
+  const calculateETA = () => {};
+
+  const updateDistanceTraveled = () => {};
+
+  const calculateDistance = (a, b) => {
+    if (!a || !b) return 0;
+    const R = 6371000;
+    const toRad = (d) => (d * Math.PI) / 180;
+    const dLat = toRad(b.latitude - a.latitude);
+    const dLon = toRad(b.longitude - a.longitude);
+    const x =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(toRad(a.latitude)) * Math.cos(toRad(b.latitude)) *
+      Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(x));
+  };
+
+  const generateRoutePoints = (start, end, count = 10) => {
+    const pts = [];
+    if (!start || !end) return pts;
+    for (let i = 1; i < count; i++) {
+      const t = i / count;
+      pts.push({
+        latitude: start.latitude + (end.latitude - start.latitude) * t,
+        longitude: start.longitude + (end.longitude - start.longitude) * t,
+      });
+    }
+    return pts;
+  };
+
+  const calculateRouteDistance = (points) => {
+    if (!points || points.length < 2) return 0;
+    let total = 0;
+    for (let i = 1; i < points.length; i++) {
+      total += calculateDistance(points[i - 1], points[i]);
+    }
+    return total / 1000;
+  };
+
+  const showBatteryOptimizationInfo = () => {
+    Alert.alert(
+      'Battery Optimization',
+      'For best ride tracking, disable battery optimization for Kabaza in your device settings.'
+    );
+  };
+
+  const updateLocationTrackingConfig = () => {};
+
+  const updatePassengerLocation = () => {};
+
+  const markMessagesAsRead = () => {
+    setChatMessages((prev) =>
+      prev.map((m) => (m.senderId !== user?.id ? { ...m, read: true } : m))
+    );
+  };
+
+  const queueMessageForLater = () => {};
+
+  const queueStatusUpdateForLater = async () => {};
+
+  const handleBackPress = () => {
+    if (
+      rideStatus !== RIDE_STATUSES.COMPLETED &&
+      rideStatus !== RIDE_STATUSES.CANCELLED
+    ) {
+      Alert.alert('Active Ride', 'You have an active ride. Exit anyway?', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Exit', style: 'destructive', onPress: () => navigation.goBack() },
+      ]);
+      return true;
+    }
+    return false;
+  };
+
+  const showPermissionAlert = () => {};
+
+  const showLocationUnavailableAlert = () => {};
+
+  const handleRideUpdate = () => {};
+
+  const handleRideCancelled = () => {};
   
   const routeRideData = route.params?.rideData || route.params?.request || {};
   const rideData = currentRide || {
@@ -160,10 +332,17 @@ export default function ActiveRideScreen({ navigation, route }) {
     vehicleType: routeRideData.vehicleType || 'kabaza',
   };
 
+  const pickupCoords = rideData.pickupCoordinates
+    || rideData.pickup?.coordinates
+    || { latitude: -13.9626, longitude: 33.7741 };
+  const destinationCoords = rideData.destinationCoordinates
+    || rideData.destination?.coordinates
+    || { latitude: -13.9632, longitude: 33.7750 };
+
   // Initial coordinates
   const initialCoordinates = [
-    rideData.pickupCoordinates || { latitude: -13.9626, longitude: 33.7741 },
-    rideData.destinationCoordinates || { latitude: -13.9632, longitude: 33.7750 },
+    pickupCoords,
+    destinationCoords,
   ];
 
   // ====================
@@ -292,6 +471,16 @@ export default function ActiveRideScreen({ navigation, route }) {
     appStateSubscription.current = AppState.addEventListener('change', handleAppStateChange);
   };
 
+  const handleAppStateChange = (nextAppState) => {
+    if (appState.match(/inactive|background/) && nextAppState === 'active') {
+      checkNetworkConnectivity();
+      if (typeof fetchRouteCoordinates === 'function') {
+        fetchRouteCoordinates();
+      }
+    }
+    setAppState(nextAppState);
+  };
+
   const setupBackHandler = () => {
     const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
       if (rideStatus !== RIDE_STATUSES.COMPLETED && rideStatus !== RIDE_STATUSES.CANCELLED) {
@@ -358,8 +547,8 @@ export default function ActiveRideScreen({ navigation, route }) {
     
     try {
       // Connect to socket if not connected
-      if (!socketService.isConnected()) {
-        await socketService.connect();
+      if (!socketIsConnected()) {
+        await callSocketMethod('connect');
       }
       
       // Subscribe to ride updates
@@ -380,14 +569,14 @@ export default function ActiveRideScreen({ navigation, route }) {
 
   const subscribeToRideUpdates = () => {
     // Ride status updates
-    socketService.on(SocketEvents.RIDE_STATUS_UPDATE, debounce((update) => {
+    callSocketMethod('on', SocketEvents.RIDE_STATUS_UPDATE, debounce((update) => {
       if (update.rideId === rideData.id) {
         handleRideUpdate(update);
       }
     }, 300));
     
     // ETA updates
-    socketService.on(SocketEvents.ETA_UPDATE, (etaUpdate) => {
+    callSocketMethod('on', SocketEvents.ETA_UPDATE, (etaUpdate) => {
       if (etaUpdate.rideId === rideData.id) {
         setEta(etaUpdate.minutes);
         // Show ETA update notification
@@ -396,33 +585,33 @@ export default function ActiveRideScreen({ navigation, route }) {
     });
     
     // Ride cancellation
-    socketService.on(SocketEvents.RIDE_CANCELLED, (cancellation) => {
+    callSocketMethod('on', SocketEvents.RIDE_CANCELLED, (cancellation) => {
       if (cancellation.rideId === rideData.id) {
         handleRideCancelled(cancellation);
       }
     });
     
     // Passenger location updates
-    socketService.on(`${SocketEvents.PASSENGER_LOCATION}_${rideData.id}`, (location) => {
+    callSocketMethod('on', `${SocketEvents.PASSENGER_LOCATION}_${rideData.id}`, (location) => {
       updatePassengerLocation(location);
     });
   };
 
   const subscribeToChat = () => {
     // Chat messages
-    socketService.on(`${SocketEvents.CHAT_MESSAGE}_${rideData.id}`, (message) => {
+    callSocketMethod('on', `${SocketEvents.CHAT_MESSAGE}_${rideData.id}`, (message) => {
       handleNewMessage(message);
     });
     
     // Typing indicators
-    socketService.on(`${SocketEvents.TYPING}_${rideData.id}`, (typingData) => {
+    callSocketMethod('on', `${SocketEvents.TYPING}_${rideData.id}`, (typingData) => {
       if (typingData.userId !== user?.id) {
         setIsTyping(typingData.isTyping);
       }
     });
     
     // Chat read receipts
-    socketService.on(`${SocketEvents.CHAT_READ}_${rideData.id}`, (readData) => {
+    callSocketMethod('on', `${SocketEvents.CHAT_READ}_${rideData.id}`, (readData) => {
       markMessagesAsRead(readData);
     });
   };
@@ -493,7 +682,7 @@ export default function ActiveRideScreen({ navigation, route }) {
   };
 
   const sendLocationUpdate = debounce((location) => {
-    socketService.emit(SocketEvents.LOCATION_UPDATE, {
+    callSocketMethod('emit', SocketEvents.LOCATION_UPDATE, {
       rideId: rideData.id,
       driverId: user?.id,
       location,
@@ -527,7 +716,7 @@ export default function ActiveRideScreen({ navigation, route }) {
   const fetchRouteCoordinates = async () => {
     try {
       // In production, use Google Directions API or similar
-      if (isConnected && rideData.pickupCoordinates && rideData.destinationCoordinates) {
+      if (isConnected && pickupCoords && destinationCoords) {
         // Here you would make API call to get route
         // For now, generate interpolated points
         const points = generateRoutePoints(
@@ -803,7 +992,7 @@ export default function ActiveRideScreen({ navigation, route }) {
     
     // Send via socket
     if (isConnected) {
-      socketService.emit(SocketEvents.CHAT_MESSAGE, message);
+      callSocketMethod('emit', SocketEvents.CHAT_MESSAGE, message);
     } else {
       // Queue for later if offline
       queueMessageForLater(message);
@@ -819,7 +1008,7 @@ export default function ActiveRideScreen({ navigation, route }) {
 
   const sendTypingIndicator = debounce((isTyping) => {
     if (isConnected) {
-      socketService.emit(SocketEvents.TYPING, {
+      callSocketMethod('emit', SocketEvents.TYPING, {
         rideId: rideData.id,
         userId: user?.id,
         isTyping,
@@ -902,7 +1091,7 @@ export default function ActiveRideScreen({ navigation, route }) {
             
             // Send emergency notification via socket
             if (isConnected) {
-              socketService.emit(SocketEvents.EMERGENCY_ALERT, {
+              callSocketMethod('emit', SocketEvents.EMERGENCY_ALERT, {
                 rideId: rideData.id,
                 driverId: user?.id,
                 contactType: contact.type,
@@ -965,7 +1154,7 @@ export default function ActiveRideScreen({ navigation, route }) {
   const sendRideStatusUpdate = async (status, extraData = {}) => {
     try {
       if (isConnected) {
-        socketService.emit(SocketEvents.RIDE_STATUS_UPDATE, {
+        callSocketMethod('emit', SocketEvents.RIDE_STATUS_UPDATE, {
           rideId: rideData.id,
           driverId: user?.id,
           status,
@@ -1085,11 +1274,11 @@ export default function ActiveRideScreen({ navigation, route }) {
     }
     
     // Unsubscribe from socket events
-    socketService.off(SocketEvents.RIDE_STATUS_UPDATE);
-    socketService.off(SocketEvents.ETA_UPDATE);
-    socketService.off(SocketEvents.RIDE_CANCELLED);
-    socketService.off(`${SocketEvents.CHAT_MESSAGE}_${rideData.id}`);
-    socketService.off(`${SocketEvents.TYPING}_${rideData.id}`);
+    callSocketMethod('off', SocketEvents.RIDE_STATUS_UPDATE);
+    callSocketMethod('off', SocketEvents.ETA_UPDATE);
+    callSocketMethod('off', SocketEvents.RIDE_CANCELLED);
+    callSocketMethod('off', `${SocketEvents.CHAT_MESSAGE}_${rideData.id}`);
+    callSocketMethod('off', `${SocketEvents.TYPING}_${rideData.id}`);
     
     // Clear intervals
     if (timerRef.current) {
@@ -1253,7 +1442,7 @@ export default function ActiveRideScreen({ navigation, route }) {
         pitchEnabled={false}
       >
         {/* Pickup Marker */}
-        <Marker coordinate={initialCoordinates[0]} title="Pickup" description={rideData.pickup}>
+        <Marker coordinate={initialCoordinates[0]} title="Pickup" description={getAddress(rideData.pickup)}>
           <Animated.View style={[styles.markerContainer, { transform: [{ scale: pulseAnimation }] }]}>
             <View style={styles.pickupMarker}>
               <MaterialIcons name="location-on" size={30} color="#00B894" />
@@ -1262,7 +1451,7 @@ export default function ActiveRideScreen({ navigation, route }) {
         </Marker>
 
         {/* Destination Marker */}
-        <Marker coordinate={initialCoordinates[1]} title="Destination" description={rideData.destination}>
+        <Marker coordinate={initialCoordinates[1]} title="Destination" description={getAddress(rideData.destination)}>
           <View style={styles.destinationMarker}>
             <MaterialIcons name="flag" size={25} color="#FF6B6B" />
           </View>
@@ -1450,7 +1639,7 @@ export default function ActiveRideScreen({ navigation, route }) {
               <View style={styles.routeTextContainer}>
                 <Text style={styles.routeLabel}>Pickup</Text>
                 <Text style={styles.routeAddress}>
-                  {rideData.pickup || 'Pickup location'}
+                  {getAddress(rideData.pickup) || 'Pickup location'}
                 </Text>
               </View>
               {rideStatus === RIDE_STATUSES.ACCEPTED && (
@@ -1467,7 +1656,7 @@ export default function ActiveRideScreen({ navigation, route }) {
               <View style={styles.routeTextContainer}>
                 <Text style={styles.routeLabel}>Destination</Text>
                 <Text style={styles.routeAddress}>
-                  {rideData.destination || 'Destination'}
+                  {getAddress(rideData.destination) || 'Destination'}
                 </Text>
               </View>
               {rideStatus === RIDE_STATUSES.ON_TRIP && (

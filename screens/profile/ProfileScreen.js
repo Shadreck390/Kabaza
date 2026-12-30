@@ -176,12 +176,12 @@ export default function ProfileScreen({route}) {
       if (currentRole === 'driver' && currentUser.id) {
         try {
           const [earningsResponse, ridesResponse] = await Promise.all([
-            apiClient.get('/drivers/earnings/today'),
+            apiClient.get('/earnings'),
             apiClient.get('/drivers/rides/completed/today'),
           ]);
 
-          statsData.totalEarnings = earningsResponse.data.total || 0;
-          statsData.todayEarnings = earningsResponse.data.total || 0;
+          statsData.totalEarnings = earningsResponse.data.total?.amount || 0;
+          statsData.todayEarnings = earningsResponse.data.today?.amount || 0;
           statsData.totalRides = ridesResponse.data.count || 0;
         } catch (error) {
           console.log('Could not fetch driver stats:', error.message);

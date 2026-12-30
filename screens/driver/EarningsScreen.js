@@ -470,7 +470,7 @@ export default function EarningsScreen({ route, navigation }) {
   const fetchEarningsData = async () => {
     try {
       const { apiClient } = await import('@src/services/api/client');
-      const response = await apiClient.get('/rides/earnings');
+      const response = await apiClient.get('/earnings');
       const data = response.data;
 
       setEarningsData({

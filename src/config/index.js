@@ -163,7 +163,7 @@ const AppConfig = {
         BASE: '/drivers',
         NEARBY: '/drivers/nearby',
         AVAILABILITY: '/drivers/availability',
-        EARNINGS: '/drivers/earnings',
+        EARNINGS: '/earnings',
         LOCATIONS: '/drivers/locations',
         STATS: '/drivers/stats',
       },

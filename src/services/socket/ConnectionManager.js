@@ -17,6 +17,7 @@ class ConnectionManager {
     this.pingInterval = null;
     this.pingTimeout = 30000;
     this.lastPongTime = null;
+    this.appStateListener = null;
     
     // Connection state listeners
     this.connectionListeners = new Set();
@@ -30,7 +31,10 @@ class ConnectionManager {
 
   initializeListeners() {
     // App state changes (background/foreground)
-    AppState.addEventListener('change', this.handleAppStateChange.bind(this));
+    this.appStateListener = AppState.addEventListener(
+      'change',
+      this.handleAppStateChange.bind(this)
+    );
     
     // Network connectivity
     NetInfo.addEventListener(this.handleNetworkChange.bind(this));
@@ -330,7 +334,10 @@ class ConnectionManager {
     this.stopPingPong();
     
     // Remove listeners
-    AppState.removeEventListener('change', this.handleAppStateChange);
+    if (this.appStateListener && this.appStateListener.remove) {
+      this.appStateListener.remove();
+      this.appStateListener = null;
+    }
     
     // Clear all connection listeners
     this.connectionListeners.clear();

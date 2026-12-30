@@ -102,6 +102,17 @@ const SOCKET_EVENTS = {
   FORCE_LOGOUT: 'force_logout',              // Force user logout
 };
 
+export const SocketEvents = {
+  ...SOCKET_EVENTS,
+  RIDE_STATUS_UPDATE: 'ride_status_update',
+  ETA_UPDATE: 'eta_update',
+  PASSENGER_LOCATION: 'passenger_location',
+  CHAT_MESSAGE: 'chat_message',
+  CHAT_READ: 'chat_read',
+  TYPING: 'typing',
+  SOS_ALERT: SOCKET_EVENTS.SOS_TRIGGERED,
+};
+
 const USER_ROLES = {
   DRIVER: 'driver',
   RIDER: 'rider',

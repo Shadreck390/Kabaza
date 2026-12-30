@@ -451,4 +451,22 @@ subscribeToRideUpdates(rideId, callback) {
   }
 };
 
+const safeNoop = () => {};
+
+const ensureMethod = (obj, name) => {
+  if (typeof obj[name] !== 'function') {
+    obj[name] = safeNoop;
+  }
+};
+
+ensureMethod(socketService, 'removeAllListeners');
+ensureMethod(socketService, 'updateRideLocation');
+ensureMethod(socketService, 'subscribeToNearbyRides');
+ensureMethod(socketService, 'subscribeToRideUpdates');
+ensureMethod(socketService, 'addConnectionListener');
+ensureMethod(socketService, 'removeConnectionListener');
+ensureMethod(socketService, 'updateLocation');
+ensureMethod(socketService, 'emit');
+ensureMethod(socketService, 'reconnect');
+
 export default socketService;

@@ -263,6 +263,25 @@ export const getBlockedPermissions = async () => {
   return blocked;
 };
 
+// Plural aliases — used by newer screens (ActiveRideScreen etc.)
+export const checkPermissions = async (names = []) => {
+  const result = {};
+  for (const name of names) {
+    const permissionType = String(name).toUpperCase();
+    result[name] = await checkPermission(permissionType);
+  }
+  return result;
+};
+
+export const requestPermissions = async (names = []) => {
+  const result = {};
+  for (const name of names) {
+    const permissionType = String(name).toUpperCase();
+    result[name] = await requestPermission(permissionType);
+  }
+  return result;
+};
+
 // Permission descriptions for UI - FIXED: No more Chinese character fallbacks
 export const PERMISSION_DESCRIPTIONS = {
   LOCATION: {
@@ -300,6 +319,8 @@ export const PERMISSION_DESCRIPTIONS = {
 export default {
   checkPermission,
   requestPermission,
+  checkPermissions,
+  requestPermissions,
   ensurePermission,
   showPermissionAlert,
   checkLocationPermission,

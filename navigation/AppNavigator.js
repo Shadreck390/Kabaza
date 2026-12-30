@@ -329,8 +329,6 @@ const DriverTabs = () => {
             iconName = 'map';
           } else if (route.name === 'Earnings') {
             iconName = 'attach-money';
-          } else if (route.name === 'Menu') {
-            iconName = 'menu';
           }
 
           return <Icon name={iconName} size={size} color={color} />;
@@ -366,11 +364,6 @@ const DriverTabs = () => {
         name="Earnings" 
         component={EarningsScreen}
         options={{ tabBarLabel: 'Earnings' }}
-      />
-      <Tab.Screen 
-        name="Menu" 
-        component={() => <CommonDrawer userRole="driver" />}
-        options={{ tabBarLabel: 'Menu' }}
       />
     </Tab.Navigator>
   );

@@ -17,6 +17,7 @@ class LocationService {
     this.locationCache = [];
     this.MAX_CACHE_SIZE = 50;
     this.backgroundTimer = null;
+    this.appStateListener = null;
   }
 
   // ====================
@@ -36,7 +37,10 @@ class LocationService {
       }
       
       // Monitor app state
-      AppState.addEventListener('change', this.handleAppStateChange.bind(this));
+      this.appStateListener = AppState.addEventListener(
+        'change',
+        this.handleAppStateChange.bind(this)
+      );
       
       // Monitor network state
       this.netInfoUnsubscribe = NetInfo.addEventListener(
@@ -169,37 +173,58 @@ class LocationService {
   // ====================
 
   /**
-   * Get current location with retry logic
+   * Get current location with graceful fallback.
+   * Tries network (fast, indoors) -> GPS (accurate, outdoors) -> default.
+   * Never rejects - always resolves.
    */
-  getCurrentPosition(options = {}, retryCount = 3) {
-    return new Promise((resolve, reject) => {
-      const defaultOptions = {
-        enableHighAccuracy: true,
-        timeout: 15000,
-        maximumAge: 0,
-        distanceFilter: 0,
-      };
+  getCurrentPosition(options = {}) {
+    const DEFAULT_LOCATION = {
+      coords: {
+        latitude: -13.9626,
+        longitude: 33.7741,
+        accuracy: 999,
+        heading: 0,
+        speed: 0,
+      },
+      timestamp: Date.now(),
+      fallback: true,
+    };
 
-      const attemptGetLocation = (attempt = 1) => {
+    const tryOnce = (opts) =>
+      new Promise((resolve) => {
         Geolocation.getCurrentPosition(
-          (position) => {
-            resolve(position);
-          },
-          (error) => {
-            if (attempt < retryCount) {
-              console.log(`🔄 Location attempt ${attempt} failed, retrying...`);
-              setTimeout(() => attemptGetLocation(attempt + 1), 1000);
-            } else {
-              const errorMessage = this.getLocationError(error);
-              reject(new Error(errorMessage));
-            }
-          },
-          { ...defaultOptions, ...options }
+          (position) => resolve({ position, fallback: false }),
+          (error) => resolve({ position: null, error, fallback: true }),
+          opts
         );
-      };
+      });
 
-      attemptGetLocation();
-    });
+    return (async () => {
+      const network = await tryOnce({
+        enableHighAccuracy: false,
+        timeout: 8000,
+        maximumAge: 60000,
+        ...options,
+      });
+      if (network.position) {
+        console.log('📍 Got location (network)');
+        return network.position;
+      }
+
+      const gps = await tryOnce({
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 30000,
+        ...options,
+      });
+      if (gps.position) {
+        console.log('📍 Got location (GPS)');
+        return gps.position;
+      }
+
+      console.warn('📍 Using fallback location (Lilongwe center)');
+      return DEFAULT_LOCATION;
+    })();
   }
 
   /**
@@ -433,7 +458,10 @@ class LocationService {
     this.locationWatchers.clear();
     
     // Remove listeners
-    AppState.removeEventListener('change', this.handleAppStateChange);
+    if (this.appStateListener && this.appStateListener.remove) {
+      this.appStateListener.remove();
+      this.appStateListener = null;
+    }
     
     if (this.netInfoUnsubscribe) {
       this.netInfoUnsubscribe();

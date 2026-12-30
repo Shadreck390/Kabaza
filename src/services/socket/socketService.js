@@ -2,6 +2,8 @@
 import realTimeService from './realtimeUpdates';
 import { SocketEvents } from './index';
 
+export { SocketEvents } from './EventTypes';
+
 class SocketService {
   constructor() {
     this.socket = null;

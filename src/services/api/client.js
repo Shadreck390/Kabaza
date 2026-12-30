@@ -389,8 +389,11 @@ class APIClient {
 
   // File upload
   async uploadFile(file, endpoint, onProgress = null) {
-    const formData = new FormData();
-    formData.append('file', file);
+    const formData =
+      file && typeof file.append === 'function' ? file : new FormData();
+    if (formData !== file) {
+      formData.append('file', file);
+    }
 
     const config = {
       headers: {
